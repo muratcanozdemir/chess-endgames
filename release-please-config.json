@@ -5,8 +5,8 @@
   "bump-patch-for-minor-pre-major": false,
   "separate-pull-requests": false,
   "packages": {
-    "core": { "release-type": "rust", "release-as": "0.1.0" },
-    "pipeline": { "release-type": "rust", "release-as": "0.1.0" },
-    "wasm": { "release-type": "rust", "release-as": "0.1.0" }
+    "core": { "release-type": "rust" },
+    "pipeline": { "release-type": "rust" },
+    "wasm": { "release-type": "rust" }
   }
 }
