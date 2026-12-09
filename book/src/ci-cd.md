@@ -55,5 +55,6 @@ Publishing needs, once:
    because a published version can be yanked but never deleted;
 3. *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*.
 
-The first release is pinned to `0.1.0` with `release-as`; remove those lines from
-`release-please-config.json` after it ships.
+The first release (0.1.0) was pinned with `release-as`; that pin is removed, so later versions
+follow the Conventional Commits since the last release (while below 1.0, a breaking change bumps
+the minor version and a feature the patch version).
