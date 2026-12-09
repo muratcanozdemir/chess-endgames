@@ -5,7 +5,7 @@ import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
 import { miniBoardHtml } from "../web/js/mini.js";
 import {
-  PATTERN_INFO, patternStat, describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
+  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
 } from "../web/js/insight.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
@@ -166,6 +166,12 @@ assert.deepEqual(e.analyze("k7/4B3/PK6/8/8/8/8/8 w - - 0 1").patterns, [{ name: 
 assert.deepEqual(e.analyze("k7/8/8/P7/8/8/8/K7 w - - 0 1").patterns, [{ name: "rook-pawn-corner", attacker_black: false }]);
 assert.deepEqual(e.analyze("8/8/8/8/4P3/8/8/k6K w - - 0 1").patterns, [{ name: "runaway-pawn", attacker_black: false }]);
 assert.equal(patternStat([{ name: "lucena", games: 0 }], "lucena"), null);
+assert.equal(movesHtml(undefined), ""); // older data has no notation
+assert.equal(
+  movesHtml("2... Kg7 3. Rd7?? {Blunder. <b>Rd8</b> was best.} Kf6? Ke5?! 1-0"),
+  '2... Kg7 3. <span class="blunder">Rd7??</span> <span class="cm">{Blunder. &lt;b&gt;Rd8&lt;/b&gt; was best.}</span> ' +
+    '<span class="blunder">Kf6?</span> Ke5?! 1-0',
+);
 assert.equal(patternStat(undefined, "lucena"), null); // older data has no patterns
 assert.equal(patternStat([{ name: "lucena", games: 5 }], "lucena").games, 5);
 

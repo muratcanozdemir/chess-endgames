@@ -131,3 +131,6 @@ h3{font-size:1rem;margin:1.1rem 0 .3rem;color:#333}
 .headline{margin:.5rem 0}
 #result .hint,#browse .hint{font-size:.9rem;color:#666}
 .pat{margin:.5rem 0}
+.moves{margin:.5rem 0;padding:.5rem .7rem;background:#fff;border:1px solid #e0d6a8;border-radius:4px;max-height:13rem;overflow:auto;line-height:1.7;font-size:.9rem}
+.moves .cm{color:#666;font-style:italic}
+.moves .blunder{color:#b03a2e;font-weight:700}

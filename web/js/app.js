@@ -5,8 +5,8 @@ import {
 } from "./board.js";
 import { miniBoardHtml } from "./mini.js";
 import {
-  VERDICT, WORD, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
-  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat,
+  VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
+  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml,
 } from "./insight.js";
 
 const DATA_FORMAT = 2;
@@ -151,7 +151,7 @@ function renderNamed() {
       `${bar(stat.human[0], stat.human[1], stat.human[2])}` +
       `<small class="hint">How the side with the pawn did.</small>` +
       `<details><summary>About this position</summary><p class="hint">${esc(info.idea)}</p></details>` +
-      `<details><summary>Example games (${shown.length})</summary><div class="exs">${shown.map((ex, i) => `<button type="button" data-pat="${name}" data-ex="${i}">\u25B6 ${esc(gameTitle(ex))} \u2013 ${WORD[ex.human]}</button>`).join("")}</div></details>` +
+      `<details><summary>Example games (${shown.length})</summary><div class="exs">${shown.map((ex, i) => `<button type="button" data-pat="${name}" data-ex="${i}">\u25B6 ${esc(gameTitle(ex))}</button>`).join("")}</div></details>` +
       `</div></div>`;
   }
   $("named").innerHTML = h
@@ -187,6 +187,7 @@ function gameCallout(game, found, side) {
     `<div class="callout"><b>${esc(gameTitle(game.ex))}</b>` +
     `<span class="meta">${game.pattern ? "reached at move" : "endgame began at move"} ${entryMove(game.ex)}</span>` +
     `<details class="hintbox"><summary>Hint</summary>` +
+    (game.ex.moves ? `<p class="moves" aria-label="the rest of the game">${movesHtml(game.ex.moves)}</p>` : "") +
     `<p>The tablebase says <b>${c.verdict}</b> for ${side}; ` +
     `${side} actually <b>${c.result}</b>, ${verdictText}.${sameText}` +
     (game.ex.flagged ? " A mistake was marked later in this endgame." : "") +
@@ -204,8 +205,7 @@ function gamesList(found) {
     const url = safeUrl(g.ex.url);
     h +=
       `<div class="gcard">${miniBoardHtml(g.ex.fen)}<div class="gbody"><b>${esc(gameTitle(g.ex))}</b>` +
-      `<small>move ${entryMove(g.ex)} \u00B7 tablebase ${VERDICT[g.tb]} \u00B7 player to move ${WORD[g.ex.human]}` +
-      `${g.ex.flagged ? " \u00B7 mistake marked" : ""}</small>` +
+      `<small>move ${entryMove(g.ex)}</small>` +
       `<div class="btns"><button type="button" data-game="${i}">Show on board</button>` +
       (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Lichess \u2197</a>` : "") +
       `</div></div></div>`;
@@ -330,7 +330,7 @@ async function openSet(sig) {
         `<div class="crow">${miniBoardHtml(c.example_fen)}<div class="cbody"><div>${tags}</div>` +
         `<div><b>Tablebase says: ${VERDICT[c.tb]}</b> <small>${c.games} games${c.flagged ? ` · mistake marked in ${c.flagged}` : ""}</small></div>` +
         bar(c.human[0], c.human[1], c.human[2]) +
-        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<button type="button" data-cls="${ci}" data-ex="${ei}">▶ ${esc(gameTitle(ex))} – ${WORD[ex.human]}</button>`).join("")}</div>` +
+        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<button type="button" data-cls="${ci}" data-ex="${ei}">▶ ${esc(gameTitle(ex))}</button>`).join("")}</div>` +
         `</div></div>`;
     });
     $("classes").innerHTML = h;
