@@ -4,15 +4,25 @@
 
 ```json
 {
+  "format": 2,
   "feature_version": "c914391ab062df27",
   "max_pieces": 5,
   "coarse_names": ["stm", "opposition", "w_pawn_square", "..."],
   "result_encoding": "0=loss 1=draw 2=win, side-to-move relative; ...",
   "data_license": "CC BY-SA 4.0 (derived from Lichess broadcast games)",
   "sources": ["..."],
-  "shards": [{ "signature": "KPvK", "file": "shards/KPvK.json", "classes": 12, "games": 340 }]
+  "shards": [{
+    "signature": "KPvK", "file": "shards/KPvK.json", "classes": 12, "games": 340,
+    "example_fen": "...", "tb_score": 0.71, "human_score": 0.68, "flagged": 9
+  }]
 }
 ```
+
+`format` is the layout version of the data (2 = coarse classes with example games). The page
+refuses a `format` it does not know. Per piece set, `example_fen` is the position of its largest
+class (used for the thumbnail), `tb_score` is the average score (loss 0, draw 0.5, win 1) the
+tablebase promised the side to move, and `human_score` is the average score that side actually
+got. The gap between them is how many points players gave away on average.
 
 `shards/<signature>.json`:
 
@@ -22,7 +32,11 @@
   "signature": "KPvK",
   "classes": [
     { "coarse": [0, 1, 2, 0, 1, 0, 2, 0, 1],
-      "tb": 2, "games": 14, "human": [3, 4, 7], "flagged": 2, "example_fen": "..." }
+      "tb": 2, "games": 14, "human": [3, 4, 7], "flagged": 2, "example_fen": "...",
+      "examples": [{
+        "url": "https://lichess.org/broadcast/...", "white": "...", "black": "...",
+        "event": "...", "fen": "...", "human": 1, "entry": 127, "flagged": true
+      }] }
   ]
 }
 ```
@@ -32,6 +46,19 @@ keeps the side-to-move *player* the same, so no further adjustment is needed.
 
 `flagged` counts games in which a move after entering the endgame carries a `?` or `??`
 annotation. `coarse` is the 9-entry key described under [Features](../concepts/features.md).
+
+## Example games
+
+Each class keeps up to three real games (`examples`). `fen` is the position where the endgame
+began, `human` is how the side to move in that position scored (0 loss, 1 draw, 2 win), `entry`
+is the number of plies played before it, and `flagged` says a `?` or `??` move was marked later.
+The pipeline keeps the most instructive games first: those where the player scored differently
+from the tablebase, then those with a marked mistake. Ties are broken on the game URL and the
+position, so the choice does not depend on the order of the input.
+
+Player names, the tournament name and the game link are copied from the broadcast headers, which
+Lichess publishes for public tournaments under CC BY-SA 4.0. Nothing else about a player is
+stored.
 
 The browser compares `feature_version` in the manifest and each shard with the WASM module's
 version and refuses to show mismatched data.

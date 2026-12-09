@@ -1,9 +1,14 @@
 import { loadEngine } from "./engine.js";
 import { levelledLookup, checkVersion, MIN_GAMES } from "./lookup.js";
 import {
-  GLYPH, PRESETS, emptyBoard, boardFromFen, fenFromBoard, canPlace, place, move, problem, squareName, describe,
+  PRESETS, emptyBoard, boardFromFen, fenFromBoard, canPlace, place, move, problem, squareName, describe, pieceSrc,
 } from "./board.js";
+import { miniBoardHtml } from "./mini.js";
+import {
+  VERDICT, WORD, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
+} from "./insight.js";
 
+const DATA_FORMAT = 2;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -13,10 +18,19 @@ const state = {
   tool: "hand", // "hand" | "erase" | a FEN piece letter
   picked: null, // square index picked up with the hand tool
   flipped: false,
+  game: null, // {ex, tb}: a real game loaded onto the board, while the position is unchanged
+  gameList: [], // games listed under the result, indexed by data-game
+  browse: null, // {sig, classes}: classes listed in the browse panel, indexed by data-cls
+  showAllSets: false,
 };
 let engine, manifest, timer;
+const shards = new Map();
 
-// ---------- rendering ----------
+// ---------- board and palette ----------
+
+function pieceImg(p) {
+  return `<img class="pc" src="${pieceSrc(p)}" alt="${p}" draggable="false">`;
+}
 
 function renderBoard() {
   const el = $("board");
@@ -32,8 +46,7 @@ function renderBoard() {
       b.className = `sq ${(rank + file) % 2 ? "light" : "dark"}${state.picked === idx ? " picked" : ""}`;
       b.dataset.idx = idx;
       b.setAttribute("aria-label", `${squareName(idx)}${piece ? " " + piece : ""}`);
-      b.textContent = piece ? GLYPH[piece] : "";
-      if (piece) b.classList.add(piece === piece.toUpperCase() ? "w" : "b");
+      b.innerHTML = piece ? pieceImg(piece) : "";
       b.draggable = !!piece;
       if (f === 0) b.dataset.rank = rank + 1;
       if (r === 7) b.dataset.file = "abcdefgh"[file];
@@ -45,52 +58,105 @@ function renderBoard() {
 function renderPalette() {
   const el = $("palette");
   el.innerHTML = "";
-  const add = (tool, label, text) => {
+  const add = (tool, label, html) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = `tool${state.tool === tool ? " active" : ""}${tool.length === 1 && tool === tool.toUpperCase() ? " w" : ""}`;
+    b.className = `tool${state.tool === tool ? " active" : ""}`;
     b.dataset.tool = tool;
     b.title = label;
-    b.textContent = text;
+    b.innerHTML = html;
     b.draggable = tool.length === 1 && tool !== "hand";
     el.appendChild(b);
   };
   add("hand", "Move pieces", "✋");
-  for (const p of "KQRBNPkqrbnp") add(p, `Place ${p}`, GLYPH[p]);
+  for (const p of "KQRBNPkqrbnp") add(p, `Place ${p}`, pieceImg(p));
   add("erase", "Erase", "🗑");
 }
 
-function setStatus(html, cls = "") {
-  const el = $("result");
-  el.className = cls;
-  el.innerHTML = html;
+function setStatus(html) {
+  $("result").innerHTML = html;
 }
 
 // ---------- classification ----------
 
-function bar(l, d, w) {
+/** Stacked bar of lost/drew/won; `marker` (0, 1 or 2) points at where one real game falls. */
+function bar(l, d, w, marker = null) {
   const n = l + d + w || 1;
-  const pc = (x) => Math.round((100 * x) / n);
+  const p = (x) => Math.round((100 * x) / n);
+  let mk = "";
+  if (marker !== null) {
+    const centre = [l / 2, l + d / 2, l + d + w / 2][marker];
+    mk = `<span class="mk" style="left:${(100 * centre) / n}%" title="this game">▲</span>`;
+  }
   return (
-    `<div class="bar" role="img" aria-label="lost ${pc(l)}%, drew ${pc(d)}%, won ${pc(w)}%">` +
-    `<span class="l" style="width:${(100 * l) / n}%">${l ? pc(l) + "%" : ""}</span>` +
-    `<span class="d" style="width:${(100 * d) / n}%">${d ? pc(d) + "%" : ""}</span>` +
-    `<span class="w" style="width:${(100 * w) / n}%">${w ? pc(w) + "%" : ""}</span></div>`
+    `<div class="barwrap"><div class="bar" role="img" aria-label="lost ${p(l)}%, drew ${p(d)}%, won ${p(w)}%">` +
+    `<span class="l" style="width:${(100 * l) / n}%">${l ? p(l) + "%" : ""}</span>` +
+    `<span class="d" style="width:${(100 * d) / n}%">${d ? p(d) + "%" : ""}</span>` +
+    `<span class="w" style="width:${(100 * w) / n}%">${w ? p(w) + "%" : ""}</span></div>${mk}</div>`
   );
+}
+
+const placement = (fen) => fen.split(" ").slice(0, 2).join(" ");
+const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://lichess.org/") ? u : null);
+
+async function loadShard(entry) {
+  if (!shards.has(entry.file)) {
+    const shard = await (await fetch(`data/${entry.file}`)).json();
+    checkVersion(manifest.feature_version, shard.feature_version);
+    shards.set(entry.file, shard);
+  }
+  return shards.get(entry.file);
+}
+
+function gameCallout(game, found, side) {
+  const row = found.rows.find((r) => r.tablebase === VERDICT[game.tb]);
+  const c = compareGame(game.ex, game.tb, row);
+  const verdictText = {
+    "dropped points": "so the player to move <b>dropped points</b>",
+    "gained points": "so the player to move <b>gained points</b> (the opponent erred)",
+    "as the tablebase predicts": "<b>as the tablebase predicts</b>",
+  }[c.kind];
+  const sameText = c.same
+    ? ` Among the ${c.same.of} games in this comparison with the same tablebase verdict, <b>${pct(c.same.share)}</b> (${c.same.n}) ended the same way.`
+    : "";
+  const url = safeUrl(game.ex.url);
+  return (
+    `<div class="callout"><b>${esc(gameTitle(game.ex))}</b><br>` +
+    `The endgame began at move ${entryMove(game.ex)}. The tablebase says <b>${c.verdict}</b> for ${side}; ` +
+    `${side} actually <b>${c.result}</b>, ${verdictText}.${sameText}` +
+    (game.ex.flagged ? " A mistake was marked later in this endgame." : "") +
+    (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess</a>` : "") +
+    `</div>`
+  );
+}
+
+function gamesList(found) {
+  state.gameList = exampleGames(found.classes, 6);
+  if (!state.gameList.length) return "";
+  let h = `<h3>Real games from these classes</h3><p class="hint">Click one to put its position on the board and see how it compares.</p><ul class="games">`;
+  state.gameList.forEach((g, i) => {
+    const url = safeUrl(g.ex.url);
+    h +=
+      `<li><div><b>${esc(gameTitle(g.ex))}</b><br><small>move ${entryMove(g.ex)} · tablebase ${VERDICT[g.tb]} · player to move ${WORD[g.ex.human]}` +
+      `${g.ex.flagged ? " · mistake marked" : ""}</small></div>` +
+      `<div class="btns"><button type="button" data-game="${i}">Show on board</button>` +
+      (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Lichess ↗</a>` : "") +
+      `</div></li>`;
+  });
+  return h + "</ul>";
 }
 
 async function classify() {
   const fen = fenFromBoard(state.board, state.stm);
   $("fen").value = fen;
+  if (state.game && placement(state.game.ex.fen) !== placement(fen)) state.game = null;
   const side = state.stm === "w" ? "White" : "Black";
   const bad = problem(state.board);
   if (bad) return setStatus(`<p class="hint">${esc(bad)}</p>`);
   const a = engine.analyze(fen);
   if (!a.ok) return setStatus(`<p class="err">${esc(a.error)}</p>`);
   let html = `<h2>${esc(describe(a.signature))}</h2><p class="sub">${esc(a.signature)} · ${side} to move</p>`;
-  if (!manifest) {
-    return setStatus(html + "<p>The position is understood. No game data is published yet.</p>");
-  }
+  if (!manifest) return setStatus(html + "<p>The position is understood. No game data is published yet.</p>");
   const pieces = state.board.filter(Boolean).length;
   if (manifest.max_pieces && pieces > manifest.max_pieces) {
     return setStatus(html + `<p class="hint">This dataset covers endgames with up to ${manifest.max_pieces} pieces; this position has ${pieces}.</p>`);
@@ -99,26 +165,27 @@ async function classify() {
     checkVersion(a.version, manifest.feature_version);
     const entry = manifest.shards.find((s) => s.signature === a.signature);
     if (!entry) return setStatus(html + "<p>No games with this piece set in the dataset.</p>");
-    const shard = await (await fetch(`data/${entry.file}`)).json();
-    checkVersion(a.version, shard.feature_version);
+    const shard = await loadShard(entry);
     // Canonical white is the side with more material; coarse[0] says who is on move there.
     const [w, b] = a.signature.split("v");
     const who = w === b ? "the side to move" : a.coarse[0] === 0 ? "the side with more material (on move)" : "the side with less material (on move)";
     const found = levelledLookup(shard, a.coarse);
-    if (!found) {
-      return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>`);
-    }
+    if (!found) return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>`);
+    if (state.game) html += gameCallout(state.game, found, side);
     const set = esc(describe(a.signature).toLowerCase());
-    html += `<p>${found.thin ? '<span class="thin">Few games</span> ' : ""}` +
+    html +=
+      `<p>${found.thin ? '<span class="thin">Few games</span> ' : ""}` +
       `Based on <b>${found.games} game${found.games === 1 ? "" : "s"}</b> of ${set} with ${esc(found.level.label)}. Scored for ${who}.` +
       (found.thin ? ` Fewer than ${MIN_GAMES} games match, even after widening: treat as anecdotal.` : "") +
       `</p>`;
     for (const r of found.rows) {
+      const marker = state.game && r.tablebase === VERDICT[state.game.tb] ? state.game.ex.human : null;
       html +=
         `<div class="row"><div><b>Tablebase says: ${r.tablebase}</b> <small>${r.games} game${r.games === 1 ? "" : "s"}</small></div>` +
-        bar(r.losses, r.draws, r.wins) + "</div>";
+        bar(r.losses, r.draws, r.wins, marker) + "</div>";
     }
     html += `<p class="legend"><span class="l">lost</span><span class="d">drew</span><span class="w">won</span></p>`;
+    html += gamesList(found);
     setStatus(html);
   } catch (e) {
     setStatus(`<p class="err">${esc(e.message)}</p>`);
@@ -131,6 +198,81 @@ function changed() {
   clearTimeout(timer);
   timer = setTimeout(classify, 150);
 }
+
+/** A manual edit: forget any loaded real game. */
+function edit() {
+  state.game = null;
+  changed();
+}
+
+// ---------- browse ----------
+
+function renderSets() {
+  const all = [...manifest.shards].sort((a, b) => b.games - a.games);
+  const shown = state.showAllSets ? all : all.slice(0, 12);
+  let h = "";
+  for (const s of shown) {
+    h +=
+      `<button type="button" class="card" data-set="${esc(s.signature)}">${miniBoardHtml(s.example_fen)}` +
+      `<b>${esc(describe(s.signature))}</b><small>${s.games} games · ${s.classes} classes</small>` +
+      `<small>players scored ${pct(s.human_score)}, tablebase promised ${pct(s.tb_score)}</small></button>`;
+  }
+  if (all.length > shown.length) {
+    h += `<button type="button" class="card more" id="allsets">Show all ${all.length} piece sets</button>`;
+  }
+  $("sets").innerHTML = h;
+}
+
+async function openSet(sig) {
+  const entry = manifest.shards.find((s) => s.signature === sig);
+  if (!entry) return;
+  try {
+    const shard = await loadShard(entry);
+    const classes = [...shard.classes].sort((a, b) => b.games - a.games || a.tb - b.tb).slice(0, 8);
+    state.browse = { sig, classes };
+    let h =
+      `<h3>${esc(describe(sig))}: the biggest classes</h3>` +
+      `<p class="hint">A class groups similar positions. Click a game to put its position on the board and compare it with its class.</p>`;
+    classes.forEach((c, ci) => {
+      const tags = describeClass(c.coarse, sig).map((t) => `<span class="chip">${esc(t)}</span>`).join("");
+      h +=
+        `<div class="crow">${miniBoardHtml(c.example_fen)}<div class="cbody"><div>${tags}</div>` +
+        `<div><b>Tablebase says: ${VERDICT[c.tb]}</b> <small>${c.games} games${c.flagged ? ` · mistake marked in ${c.flagged}` : ""}</small></div>` +
+        bar(c.human[0], c.human[1], c.human[2]) +
+        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<button type="button" data-cls="${ci}" data-ex="${ei}">▶ ${esc(gameTitle(ex))} – ${WORD[ex.human]}</button>`).join("")}</div>` +
+        `</div></div>`;
+    });
+    $("classes").innerHTML = h;
+    $("classes").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    $("classes").innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  }
+}
+
+function showGame(game) {
+  state.game = game;
+  loadFen(game.ex.fen, true);
+  $("board").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+$("sets").addEventListener("click", (e) => {
+  if (e.target.closest("#allsets")) {
+    state.showAllSets = true;
+    return renderSets();
+  }
+  const card = e.target.closest(".card[data-set]");
+  if (card) openSet(card.dataset.set);
+});
+$("classes").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-cls]");
+  if (!b || !state.browse) return;
+  const c = state.browse.classes[Number(b.dataset.cls)];
+  showGame({ ex: c.examples[Number(b.dataset.ex)], tb: c.tb });
+});
+$("result").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-game]");
+  if (b) showGame(state.gameList[Number(b.dataset.game)]);
+});
 
 // ---------- interaction ----------
 
@@ -148,7 +290,7 @@ function onSquare(idx) {
     state.board = move(state.board, state.picked, idx);
   } else if (canPlace(t, idx)) state.board = place(state.board, idx, t);
   else return setStatus('<p class="hint">Pawns cannot stand on the first or last rank.</p>');
-  changed();
+  edit();
 }
 
 $("board").addEventListener("click", (e) => {
@@ -168,7 +310,7 @@ $("board").addEventListener("drop", (e) => {
   const [kind, v] = e.dataTransfer.getData("text/plain").split(":");
   if (kind === "sq") state.board = move(state.board, Number(v), to);
   else if (kind === "piece" && canPlace(v, to)) state.board = place(state.board, to, v);
-  changed();
+  edit();
 });
 $("palette").addEventListener("click", (e) => {
   const b = e.target.closest(".tool");
@@ -185,7 +327,7 @@ $("palette").addEventListener("dragstart", (e) => {
 
 $("stm").addEventListener("change", (e) => {
   state.stm = e.target.value;
-  changed();
+  edit();
 });
 $("flip").addEventListener("click", () => {
   state.flipped = !state.flipped;
@@ -193,7 +335,7 @@ $("flip").addEventListener("click", () => {
 });
 $("clear").addEventListener("click", () => {
   state.board = emptyBoard();
-  changed();
+  edit();
 });
 $("preset").addEventListener("change", (e) => {
   if (e.target.value === "") return;
@@ -202,12 +344,13 @@ $("preset").addEventListener("change", (e) => {
 });
 $("fen").addEventListener("change", (e) => loadFen(e.target.value));
 
-function loadFen(fen) {
+function loadFen(fen, keepGame = false) {
   try {
     const p = boardFromFen(fen);
     state.board = p.board;
     state.stm = p.stm;
     $("stm").value = p.stm;
+    if (!keepGame) state.game = null;
     changed();
   } catch (err) {
     setStatus(`<p class="err">Could not read that FEN: ${esc(err.message)}</p>`);
@@ -227,10 +370,16 @@ async function init() {
     const r = await fetch("data/manifest.json");
     if (!r.ok) throw new Error(r.status);
     manifest = await r.json();
+    if (manifest.format !== DATA_FORMAT) {
+      throw new Error(`data format ${manifest.format} is not understood by this page (expects ${DATA_FORMAT}); try a hard refresh`);
+    }
     const games = manifest.shards.reduce((n, s) => n + s.games, 0);
-    $("dataset").textContent = `${manifest.shards.length} piece sets, ${games} games`;
-  } catch {
-    $("dataset").textContent = "no dataset published yet";
+    $("dataset").textContent = `${manifest.shards.length} piece sets, ${games} games · ${manifest.sources.join(", ")}`;
+    renderSets();
+  } catch (e) {
+    manifest = undefined;
+    $("dataset").textContent = "no dataset available";
+    $("sets").innerHTML = `<p class="hint">${esc(e.message)}</p>`;
   }
   classify();
 }

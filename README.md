@@ -16,4 +16,5 @@ The dataset (last 12 Lichess broadcast months, positions up to 5 pieces) is rebu
 workflow every month; nothing generated is committed.
 
 Code: GPL-3.0-or-later (`LICENSE`). Data: CC BY-SA 4.0 (`DATA_LICENSE`), derived from
-Lichess broadcasts. See `docs/CHARTER.md` and the book for design and usage.
+Lichess broadcasts. Piece graphics (`web/pieces`): cburnett set by Colin M.L. Burnett,
+GPL-2.0-or-later (see `web/pieces/LICENSE.md`). See `docs/CHARTER.md` and the book for design and usage.

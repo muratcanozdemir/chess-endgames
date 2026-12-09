@@ -2,7 +2,9 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { loadEngine } from "../web/js/engine.js";
-import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, PRESETS } from "../web/js/board.js";
+import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
+import { miniBoardHtml } from "../web/js/mini.js";
+import { describeClass, compareGame, exampleGames, entryMove, gameTitle, pct } from "../web/js/insight.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
@@ -63,4 +65,41 @@ let bd = boardFromFen("8/8/8/8/8/8/8/K6k w").board;
 bd = place(bd, 10, "K");
 assert.equal(bd[0], null); // second white king replaces the first
 assert.equal(move(bd, 10, 18)[18], "K");
+
+// pieces, thumbnails
+assert.equal(pieceSrc("K"), "pieces/wK.svg");
+assert.equal(pieceSrc("n"), "pieces/bN.svg");
+for (const f of ["wK","wQ","wR","wB","wN","wP","bK","bQ","bR","bB","bN","bP"]) {
+  assert.ok(readFileSync(`web/pieces/${f}.svg`, "utf8").includes("<svg"), f);
+}
+const mini = miniBoardHtml("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
+assert.equal((mini.match(/<i /g) ?? []).length, 64);
+assert.equal((mini.match(/<img /g) ?? []).length, 3);
+assert.ok(miniBoardHtml("nonsense").includes("mini-bad"));
+
+// class description and game-vs-class comparison
+const tags = describeClass([0, 1, 1, 0, 3, 0, 1, 0, 0], "KRPvKR");
+assert.ok(tags[0].startsWith("stronger side to move") && tags.some((t) => t.includes("rook pawn")));
+assert.ok(describeClass([1, 0, 0, 0, 0, 0, 0, 0, 2], "KRvKR")[0].startsWith("second side"));
+const row = { games: 40, losses: 2, draws: 8, wins: 30 };
+let cmp = compareGame({ human: 1 }, 2, row);
+assert.equal(cmp.kind, "dropped points");
+assert.equal(cmp.same.n, 8);
+assert.equal(pct(cmp.same.share), "20%");
+assert.equal(compareGame({ human: 2 }, 2, row).kind, "as the tablebase predicts");
+assert.equal(compareGame({ human: 2 }, 1, row).kind, "gained points");
+assert.equal(compareGame({ human: 1 }, 2, undefined).same, null);
+
+// the list of real games puts deviations from the tablebase first, deterministically
+const ex = (url, human, flagged = false) => ({ url, human, flagged, fen: "f", entry: 9 });
+const cls = [
+  { tb: 2, games: 5, examples: [ex("b", 2), ex("a", 2, true)] },
+  { tb: 2, games: 5, examples: [ex("d", 1), ex("c", 0, true)] },
+];
+assert.deepEqual(exampleGames(cls).map((g) => g.ex.url), ["c", "d", "a", "b"]);
+assert.deepEqual(exampleGames([...cls].reverse()).map((g) => g.ex.url), ["c", "d", "a", "b"]);
+assert.equal(exampleGames(cls, 2).length, 2);
+assert.equal(entryMove({ entry: 127 }), 64);
+assert.equal(gameTitle({ white: "A", black: "B", event: "Open" }), "A \u2013 B (Open)");
+
 console.log("wasm smoke ok", a.version, a.signature);
