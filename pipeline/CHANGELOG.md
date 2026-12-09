@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/muratcanozdemir/chess-endgames/compare/endgames-pipeline-v0.1.0...endgames-pipeline-v0.2.0) (2026-12-09)
+
+
+### Features
+
+* add a library of historic World Championship endgames ([7095104](https://github.com/muratcanozdemir/chess-endgames/commit/709510457c066c844a432a0f3cc4fab9632af6cc0f2301de5bace9f0711f88ff))
+* add a library of historic World Championship endgames ([0198b90](https://github.com/muratcanozdemir/chess-endgames/commit/0198b909c034f8180a454f8a2ac6e15b3c7b485839f962db6308c19dec7d3408))
+* file each game at every smaller piece count and show historic matches in the Game tab ([e8fdb27](https://github.com/muratcanozdemir/chess-endgames/commit/e8fdb27984e86ed6628b06c42ae43819cfc678be0fbf3ddac3abba878fba091c))
+* file games at every smaller piece count; historic matches in the Game tab ([47f52da](https://github.com/muratcanozdemir/chess-endgames/commit/47f52da5d31509bb8ddc7a9c5e1f6849a8e6b82be234d662439991f96dd7d160))
+* **pipeline:** add a library of hand-picked games, kept apart from the class statistics ([4d669b4](https://github.com/muratcanozdemir/chess-endgames/commit/4d669b483db056030a2df64e507c0c68e4e11446553ee0cb048ae8030c3a1da9))
+
 ## 0.1.0 (2026-12-09)
 
 
