@@ -12,7 +12,9 @@
 
 mod features;
 
-pub use features::{features, Features, FEATURE_NAMES, FEATURE_VERSION};
+pub use features::{
+    coarse, features, Coarse, Features, COARSE_NAMES, FEATURE_NAMES, FEATURE_VERSION,
+};
 
 /// Piece roles. Codes: P=1 N=2 B=3 R=4 Q=5 K=6; black adds [`BLACK`].
 pub const PAWN: u8 = 1;

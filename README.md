@@ -12,7 +12,7 @@ cargo test --workspace
 cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown && node tests/wasm_smoke.mjs
 ```
 
-The dataset (latest Lichess broadcast month, positions up to 5 pieces) is rebuilt by the Pages
+The dataset (last 12 Lichess broadcast months, positions up to 5 pieces) is rebuilt by the Pages
 workflow every month; nothing generated is committed.
 
 Code: GPL-3.0-or-later (`LICENSE`). Data: CC BY-SA 4.0 (`DATA_LICENSE`), derived from

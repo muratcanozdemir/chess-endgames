@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, PRESETS } from "../web/js/board.js";
-import { matchClasses, summarise, byTablebase, checkVersion } from "../web/js/lookup.js";
+import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
 const e = await loadEngine(wasm);
@@ -16,23 +16,36 @@ assert.deepEqual(a, b);
 assert.equal(e.analyze("garbage").ok, false);
 assert.equal(e.analyze("r3k3/8/8/8/8/8/8/4K3 w q - 0 1").ok, false);
 
-const shard = { classes: [{ features: a.features, tb: 2, games: 3, human: [1, 1, 1], example_fen: "x" }] };
-assert.equal(summarise(matchClasses(shard, a.features))[0].tablebase, "win");
 assert.throws(() => checkVersion(a.version, "0000000000000000"));
 checkVersion(a.version, a.version);
-const agg = byTablebase([
-  { tb: 2, games: 3, human: [0, 1, 2], example_fen: "a" },
-  { tb: 2, games: 2, human: [1, 0, 1], example_fen: "b" },
-  { tb: 1, games: 1, human: [0, 1, 0], example_fen: "c" },
-]);
-assert.deepEqual(agg.map((r) => [r.tablebase, r.games, r.losses, r.draws, r.wins]), [["win", 5, 1, 1, 3], ["draw", 1, 0, 1, 0]]);
-const two = [
-  { features: [0, 1], tb: 2, games: 4, human: [0, 0, 4], example_fen: "a" },
-  { features: [1, 1], tb: 0, games: 3, human: [3, 0, 0], example_fen: "b" },
-];
-assert.deepEqual(byTablebase(two, 0).map((r) => [r.tablebase, r.games]), [["win", 4]]);
-assert.deepEqual(byTablebase(two, 1).map((r) => [r.tablebase, r.games]), [["loss", 3]]);
-assert.equal(byTablebase(two).length, 2); // no stm filter: both
+// coarse key comes from the module and has the 9 documented entries
+assert.equal(a.coarse.length, 9);
+assert.equal(typeof a.swapped, "boolean");
+assert.equal(e.analyze("8/4p3/8/3k4/8/8/5K2/8 b - - 0 1").swapped, true); // black has the pawn
+
+// levelled lookup: exact class if big enough, otherwise progressively wider
+const K = (c, tb, games, human) => ({ coarse: c, tb, games, human, flagged: 0, example_fen: "x" });
+const me = [0, 1, 2, 2, 1, 0, 2, 0, 1];
+const shardA = { classes: [K(me, 2, MIN_GAMES, [1, 2, 27]), K([1, 1, 2, 2, 1, 0, 2, 0, 1], 0, 5, [5, 0, 0])] };
+let r = levelledLookup(shardA, me);
+assert.equal(r.level.id, "exact");
+assert.equal(r.thin, false);
+assert.equal(r.rows.length, 1); // only the matching class, not the other stm
+// exact class too small: widen to same stm + opposition + verdicts
+const near = [0, 1, 2, 2, 3, 0, 1, 0, 2]; // differs from `me` on rank band / file / kk, agrees on keys 0-3
+const shardB = { classes: [K(me, 2, 5, [0, 0, 5]), K(near, 1, 40, [2, 30, 8])] };
+r = levelledLookup(shardB, me);
+assert.equal(r.level.id, "race");
+assert.equal(r.games, 45);
+assert.deepEqual(r.rows.map((x) => x.tablebase).sort(), ["draw", "win"]);
+// nothing reaches the threshold: widest level, flagged thin
+const shardC = { classes: [K(me, 2, 4, [0, 0, 4]), K([1, 0, 0, 0, 0, 0, 0, 0, 0], 0, 3, [3, 0, 0])] };
+r = levelledLookup(shardC, me);
+assert.equal(r.thin, true);
+assert.equal(r.level.id, "set");
+assert.equal(r.games, 7);
+assert.equal(levelledLookup({ classes: [] }, me), null);
+assert.deepEqual(byTablebase([K(me, 2, 3, [0, 1, 2]), K(me, 2, 2, [1, 0, 1])]).map((x) => [x.tablebase, x.games, x.losses, x.draws, x.wins]), [["win", 5, 1, 1, 3]]);
 // board logic
 for (const p of PRESETS) {
   const { board, stm } = boardFromFen(p.fen);
