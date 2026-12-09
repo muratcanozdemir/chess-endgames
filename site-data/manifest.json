@@ -1,0 +1,482 @@
+{
+  "feature_version": "1e0e7da3500cb839",
+  "feature_names": [
+    "stm",
+    "kk_dist",
+    "opposition_parity",
+    "w_adv_rank",
+    "b_adv_rank",
+    "w_file_type",
+    "b_file_type",
+    "w_pawn_square",
+    "b_pawn_square",
+    "wk_to_w_pawn",
+    "bk_to_b_pawn",
+    "wk_edge",
+    "bk_edge"
+  ],
+  "result_encoding": "0=loss 1=draw 2=win, side-to-move relative; cursed/blessed count as draw",
+  "data_license": "CC BY-SA 4.0 (derived from Lichess broadcast games)",
+  "max_pieces": 5,
+  "sources": [
+    "Lichess broadcasts 2026-11 (CC BY-SA 4.0)"
+  ],
+  "shards": [
+    {
+      "signature": "KBBPvK",
+      "file": "shards/KBBPvK.json",
+      "classes": 6,
+      "games": 6
+    },
+    {
+      "signature": "KBBvKB",
+      "file": "shards/KBBvKB.json",
+      "classes": 3,
+      "games": 3
+    },
+    {
+      "signature": "KBBvKP",
+      "file": "shards/KBBvKP.json",
+      "classes": 3,
+      "games": 3
+    },
+    {
+      "signature": "KBNPvK",
+      "file": "shards/KBNPvK.json",
+      "classes": 5,
+      "games": 5
+    },
+    {
+      "signature": "KBNvKB",
+      "file": "shards/KBNvKB.json",
+      "classes": 3,
+      "games": 3
+    },
+    {
+      "signature": "KBNvKN",
+      "file": "shards/KBNvKN.json",
+      "classes": 3,
+      "games": 4
+    },
+    {
+      "signature": "KBNvKP",
+      "file": "shards/KBNvKP.json",
+      "classes": 6,
+      "games": 6
+    },
+    {
+      "signature": "KBPPvK",
+      "file": "shards/KBPPvK.json",
+      "classes": 45,
+      "games": 45
+    },
+    {
+      "signature": "KBPvKB",
+      "file": "shards/KBPvKB.json",
+      "classes": 42,
+      "games": 43
+    },
+    {
+      "signature": "KBPvKN",
+      "file": "shards/KBPvKN.json",
+      "classes": 33,
+      "games": 33
+    },
+    {
+      "signature": "KBPvKP",
+      "file": "shards/KBPvKP.json",
+      "classes": 119,
+      "games": 123
+    },
+    {
+      "signature": "KBvKNP",
+      "file": "shards/KBvKNP.json",
+      "classes": 39,
+      "games": 39
+    },
+    {
+      "signature": "KBvKPP",
+      "file": "shards/KBvKPP.json",
+      "classes": 35,
+      "games": 36
+    },
+    {
+      "signature": "KNNPvK",
+      "file": "shards/KNNPvK.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KNNvKP",
+      "file": "shards/KNNvKP.json",
+      "classes": 4,
+      "games": 4
+    },
+    {
+      "signature": "KNPPvK",
+      "file": "shards/KNPPvK.json",
+      "classes": 39,
+      "games": 39
+    },
+    {
+      "signature": "KNPvKN",
+      "file": "shards/KNPvKN.json",
+      "classes": 55,
+      "games": 56
+    },
+    {
+      "signature": "KNPvKP",
+      "file": "shards/KNPvKP.json",
+      "classes": 101,
+      "games": 101
+    },
+    {
+      "signature": "KNvKPP",
+      "file": "shards/KNvKPP.json",
+      "classes": 45,
+      "games": 46
+    },
+    {
+      "signature": "KPPPvK",
+      "file": "shards/KPPPvK.json",
+      "classes": 61,
+      "games": 61
+    },
+    {
+      "signature": "KPPvKP",
+      "file": "shards/KPPvKP.json",
+      "classes": 420,
+      "games": 429
+    },
+    {
+      "signature": "KQBNvK",
+      "file": "shards/KQBNvK.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQBPvK",
+      "file": "shards/KQBPvK.json",
+      "classes": 13,
+      "games": 13
+    },
+    {
+      "signature": "KQBvKN",
+      "file": "shards/KQBvKN.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQBvKP",
+      "file": "shards/KQBvKP.json",
+      "classes": 12,
+      "games": 12
+    },
+    {
+      "signature": "KQBvKQ",
+      "file": "shards/KQBvKQ.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQNNvK",
+      "file": "shards/KQNNvK.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQNPvK",
+      "file": "shards/KQNPvK.json",
+      "classes": 5,
+      "games": 5
+    },
+    {
+      "signature": "KQNvKP",
+      "file": "shards/KQNvKP.json",
+      "classes": 3,
+      "games": 3
+    },
+    {
+      "signature": "KQNvKQ",
+      "file": "shards/KQNvKQ.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KQPPvK",
+      "file": "shards/KQPPvK.json",
+      "classes": 48,
+      "games": 48
+    },
+    {
+      "signature": "KQPvKB",
+      "file": "shards/KQPvKB.json",
+      "classes": 6,
+      "games": 6
+    },
+    {
+      "signature": "KQPvKN",
+      "file": "shards/KQPvKN.json",
+      "classes": 7,
+      "games": 7
+    },
+    {
+      "signature": "KQPvKP",
+      "file": "shards/KQPvKP.json",
+      "classes": 60,
+      "games": 60
+    },
+    {
+      "signature": "KQPvKQ",
+      "file": "shards/KQPvKQ.json",
+      "classes": 33,
+      "games": 33
+    },
+    {
+      "signature": "KQPvKR",
+      "file": "shards/KQPvKR.json",
+      "classes": 16,
+      "games": 16
+    },
+    {
+      "signature": "KQQNvK",
+      "file": "shards/KQQNvK.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQQRvK",
+      "file": "shards/KQQRvK.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KQQvKP",
+      "file": "shards/KQQvKP.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQQvKQ",
+      "file": "shards/KQQvKQ.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQRNvK",
+      "file": "shards/KQRNvK.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KQRPvK",
+      "file": "shards/KQRPvK.json",
+      "classes": 10,
+      "games": 10
+    },
+    {
+      "signature": "KQRvKP",
+      "file": "shards/KQRvKP.json",
+      "classes": 8,
+      "games": 9
+    },
+    {
+      "signature": "KQRvKR",
+      "file": "shards/KQRvKR.json",
+      "classes": 4,
+      "games": 5
+    },
+    {
+      "signature": "KQvKBN",
+      "file": "shards/KQvKBN.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KQvKNP",
+      "file": "shards/KQvKNP.json",
+      "classes": 3,
+      "games": 3
+    },
+    {
+      "signature": "KQvKPP",
+      "file": "shards/KQvKPP.json",
+      "classes": 23,
+      "games": 24
+    },
+    {
+      "signature": "KQvKRN",
+      "file": "shards/KQvKRN.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KQvKRP",
+      "file": "shards/KQvKRP.json",
+      "classes": 11,
+      "games": 11
+    },
+    {
+      "signature": "KQvKRR",
+      "file": "shards/KQvKRR.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KRBPvK",
+      "file": "shards/KRBPvK.json",
+      "classes": 15,
+      "games": 15
+    },
+    {
+      "signature": "KRBvKB",
+      "file": "shards/KRBvKB.json",
+      "classes": 1,
+      "games": 2
+    },
+    {
+      "signature": "KRBvKN",
+      "file": "shards/KRBvKN.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KRBvKP",
+      "file": "shards/KRBvKP.json",
+      "classes": 8,
+      "games": 8
+    },
+    {
+      "signature": "KRBvKR",
+      "file": "shards/KRBvKR.json",
+      "classes": 31,
+      "games": 37
+    },
+    {
+      "signature": "KRNPvK",
+      "file": "shards/KRNPvK.json",
+      "classes": 9,
+      "games": 9
+    },
+    {
+      "signature": "KRNvKB",
+      "file": "shards/KRNvKB.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KRNvKN",
+      "file": "shards/KRNvKN.json",
+      "classes": 3,
+      "games": 3
+    },
+    {
+      "signature": "KRNvKP",
+      "file": "shards/KRNvKP.json",
+      "classes": 6,
+      "games": 6
+    },
+    {
+      "signature": "KRNvKR",
+      "file": "shards/KRNvKR.json",
+      "classes": 23,
+      "games": 32
+    },
+    {
+      "signature": "KRPPvK",
+      "file": "shards/KRPPvK.json",
+      "classes": 56,
+      "games": 59
+    },
+    {
+      "signature": "KRPvKB",
+      "file": "shards/KRPvKB.json",
+      "classes": 28,
+      "games": 30
+    },
+    {
+      "signature": "KRPvKN",
+      "file": "shards/KRPvKN.json",
+      "classes": 25,
+      "games": 25
+    },
+    {
+      "signature": "KRPvKP",
+      "file": "shards/KRPvKP.json",
+      "classes": 136,
+      "games": 136
+    },
+    {
+      "signature": "KRPvKR",
+      "file": "shards/KRPvKR.json",
+      "classes": 449,
+      "games": 472
+    },
+    {
+      "signature": "KRRBvK",
+      "file": "shards/KRRBvK.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KRRPvK",
+      "file": "shards/KRRPvK.json",
+      "classes": 10,
+      "games": 10
+    },
+    {
+      "signature": "KRRvKN",
+      "file": "shards/KRRvKN.json",
+      "classes": 1,
+      "games": 1
+    },
+    {
+      "signature": "KRRvKP",
+      "file": "shards/KRRvKP.json",
+      "classes": 4,
+      "games": 4
+    },
+    {
+      "signature": "KRRvKR",
+      "file": "shards/KRRvKR.json",
+      "classes": 6,
+      "games": 6
+    },
+    {
+      "signature": "KRvKBB",
+      "file": "shards/KRvKBB.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KRvKBN",
+      "file": "shards/KRvKBN.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KRvKBP",
+      "file": "shards/KRvKBP.json",
+      "classes": 22,
+      "games": 22
+    },
+    {
+      "signature": "KRvKNN",
+      "file": "shards/KRvKNN.json",
+      "classes": 2,
+      "games": 2
+    },
+    {
+      "signature": "KRvKNP",
+      "file": "shards/KRvKNP.json",
+      "classes": 23,
+      "games": 23
+    },
+    {
+      "signature": "KRvKPP",
+      "file": "shards/KRvKPP.json",
+      "classes": 79,
+      "games": 82
+    }
+  ]
+}

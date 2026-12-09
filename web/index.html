@@ -9,12 +9,32 @@
 <body>
   <main>
     <h1>Endgame position classes</h1>
-    <p>Paste a FEN of an endgame (no castling rights). The page reduces it to its canonical
-       class and shows how strong players actually scored from similar positions, next to
-       what the tablebase says.</p>
-    <p><input id="fen" size="60" value="8/5k2/8/8/3K4/8/4P3/8 w - - 0 1" aria-label="FEN">
-       <button id="go">Classify</button></p>
-    <div id="result" aria-live="polite"></div>
+    <p>Set up an endgame, and see how strong players actually scored from similar positions
+       next to what the tablebase says. Pick an example, or build your own: choose a piece
+       and click a square, or drag pieces around.</p>
+
+    <div class="controls">
+      <select id="preset" aria-label="Example positions"></select>
+      <label>Side to move
+        <select id="stm"><option value="w">White</option><option value="b">Black</option></select>
+      </label>
+      <button id="flip" type="button">Flip board</button>
+      <button id="clear" type="button">Clear</button>
+    </div>
+
+    <div class="layout">
+      <div>
+        <div id="board" class="board" role="grid" aria-label="Chess board"></div>
+        <div id="palette" class="palette" aria-label="Pieces"></div>
+      </div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+
+    <details>
+      <summary>Advanced: paste or copy a FEN</summary>
+      <p><input id="fen" size="60" aria-label="FEN" spellcheck="false"></p>
+    </details>
+
     <hr>
     <p><small>Dataset: <span id="dataset">loading…</span> ·
        <a href="book/">Book</a> · <a href="api/endgames_core/">API docs</a> ·

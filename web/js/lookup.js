@@ -28,3 +28,17 @@ export function checkVersion(moduleVersion, dataVersion) {
     );
   }
 }
+
+/** Merge all classes of a shard into one row per tablebase result (coarse, piece-set wide). */
+export function byTablebase(classes) {
+  const rows = [0, 1, 2].map((tb) => ({ tablebase: TB[tb], games: 0, losses: 0, draws: 0, wins: 0, example: "" }));
+  for (const c of classes) {
+    const r = rows[c.tb];
+    r.games += c.games;
+    r.losses += c.human[0];
+    r.draws += c.human[1];
+    r.wins += c.human[2];
+    r.example ||= c.example_fen;
+  }
+  return rows.filter((r) => r.games).sort((a, b) => b.games - a.games);
+}

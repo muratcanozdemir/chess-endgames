@@ -9,7 +9,7 @@ Syzygy tablebase results. Rust core → WASM → static GitHub Pages site.
 
 ```console
 cargo test --workspace
-cargo build -p endgames-wasm --release --target wasm32-unknown-unknown && node tests/wasm_smoke.mjs
+cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown && node tests/wasm_smoke.mjs
 ```
 
 Code: GPL-3.0-or-later (`LICENSE`). Data: CC BY-SA 4.0 (`DATA_LICENSE`), derived from

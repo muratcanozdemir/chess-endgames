@@ -51,18 +51,19 @@ pub struct Options {
     pub require_clock: bool,
 }
 
-/// Replay `game` and return the first position with at most `max_pieces` pieces.
-pub fn first_endgame(game: &Game, max_pieces: u32) -> Option<Chess> {
+/// Replay `game` and return the first position with at most `max_pieces` pieces, together
+/// with the number of moves played to reach it (so `game.moves[n..]` is the endgame).
+pub fn first_endgame(game: &Game, max_pieces: u32) -> Option<(Chess, usize)> {
     let mut pos = Chess::default();
     if pos.board().occupied().count() as u32 <= max_pieces {
-        return Some(pos);
+        return Some((pos, 0));
     }
-    for san in &game.moves {
-        let san: San = san.parse().ok()?;
+    for (i, m) in game.moves.iter().enumerate() {
+        let san: San = m.san.parse().ok()?;
         let mv = san.to_move(&pos).ok()?;
         pos.play_unchecked(mv);
         if pos.board().occupied().count() as u32 <= max_pieces {
-            return Some(pos);
+            return Some((pos, i + 1));
         }
     }
     None
@@ -87,6 +88,8 @@ pub struct Class {
     pub games: u32,
     /// Human results for the side to move: `[losses, draws, wins]`.
     pub human: [u32; 3],
+    /// Games in which any move played after entering the endgame is annotated `?` or `??`.
+    pub flagged: u32,
     pub example_fen: String,
 }
 
@@ -97,6 +100,7 @@ pub struct Stats {
     pub no_endgame: u64,
     pub no_result: u64,
     pub unsupported: u64,
+    pub non_standard: u64,
     pub no_tablebase: u64,
     pub kept: u64,
 }
@@ -112,13 +116,17 @@ pub struct Builder {
 impl Builder {
     pub fn add(&mut self, game: &Game, oracle: &dyn Oracle, opt: &Options) {
         self.stats.games += 1;
+        if game.non_standard {
+            self.stats.non_standard += 1;
+            return;
+        }
         let elo_ok = game.white_elo.unwrap_or(0) >= opt.min_elo
             && game.black_elo.unwrap_or(0) >= opt.min_elo;
         if !elo_ok || (opt.require_clock && !game.has_clock) {
             self.stats.filtered += 1;
             return;
         }
-        let Some(pos) = first_endgame(game, opt.max_pieces) else {
+        let Some((pos, entry)) = first_endgame(game, opt.max_pieces) else {
             self.stats.no_endgame += 1;
             return;
         };
@@ -148,10 +156,12 @@ impl Builder {
                 tb,
                 games: 0,
                 human: [0; 3],
+                flagged: 0,
                 example_fen: fen,
             });
         class.games += 1;
         class.human[human] += 1;
+        class.flagged += u32::from(game.moves[entry..].iter().any(|m| m.is_error()));
         self.stats.kept += 1;
     }
 
@@ -164,7 +174,7 @@ impl Builder {
     }
 
     /// Write `shards/<signature>.json` and `manifest.json` into `out`.
-    pub fn write(&self, out: &Path, sources: &[String]) -> std::io::Result<()> {
+    pub fn write(&self, out: &Path, sources: &[String], max_pieces: u32) -> std::io::Result<()> {
         let dir = out.join("shards");
         std::fs::create_dir_all(&dir)?;
         let mut entries = Vec::new();
@@ -189,6 +199,7 @@ impl Builder {
             result_encoding:
                 "0=loss 1=draw 2=win, side-to-move relative; cursed/blessed count as draw",
             data_license: "CC BY-SA 4.0 (derived from Lichess broadcast games)",
+            max_pieces,
             sources,
             shards: entries,
         };
@@ -221,6 +232,8 @@ struct Manifest<'a> {
     feature_names: &'a [&'a str],
     result_encoding: &'a str,
     data_license: &'a str,
+    /// Positions have at most this many pieces.
+    max_pieces: u32,
     sources: &'a [String],
     shards: Vec<ManifestShard>,
 }
@@ -248,8 +261,20 @@ mod tests {
             white_elo: Some(2600),
             black_elo: Some(2600),
             result: result.into(),
-            moves: moves.iter().map(|s| s.to_string()).collect(),
+            moves: moves
+                .iter()
+                .map(|s| {
+                    // Allow glyphs in test input: "Nf3?" -> san "Nf3", glyph "?".
+                    let san = s.trim_end_matches(['!', '?']);
+                    crate::pgn::MoveRec {
+                        san: san.to_string(),
+                        glyph: s[san.len()..].to_string(),
+                        comment: String::new(),
+                    }
+                })
+                .collect(),
             has_clock: true,
+            non_standard: false,
         }
     }
 
@@ -257,7 +282,8 @@ mod tests {
     fn finds_first_position_at_piece_threshold() {
         let g = game("1-0", &["e4", "d5", "exd5", "Qxd5"]);
         // 32 pieces at start, 31 after 1.e4 d5 2.exd5 (3 plies), 30 after ...Qxd5.
-        let p = first_endgame(&g, 31).unwrap();
+        let (p, n) = first_endgame(&g, 31).unwrap();
+        assert_eq!(n, 3);
         assert_eq!(p.board().occupied().count(), 31);
         assert_eq!(p.turn(), shakmaty::Color::Black);
         assert!(first_endgame(&g, 20).is_none());
@@ -301,6 +327,28 @@ mod tests {
     }
 
     #[test]
+    fn counts_games_with_errors_after_entering_the_endgame() {
+        let opt = Options {
+            max_pieces: 31,
+            min_elo: 0,
+            require_clock: false,
+        };
+        let mut b = Builder::default();
+        let mut quiet = NO_CASTLE.to_vec();
+        let mut early = NO_CASTLE.to_vec();
+        early[2] = "Ke2?"; // mistake before the endgame starts: not counted
+        let mut late = NO_CASTLE.to_vec();
+        late.extend(["Kd7?", "Nxd7??"]); // after entry: counted
+        quiet.push("Kd7");
+        for m in [quiet, early, late] {
+            b.add(&game("1-0", &m), &Fixed(Some(1)), &opt);
+        }
+        let class = b.shards().values().next().unwrap()[0].clone();
+        assert_eq!(class.games, 3);
+        assert_eq!(class.flagged, 1);
+    }
+
+    #[test]
     fn writes_manifest_and_shards() {
         let opt = Options {
             max_pieces: 31,
@@ -311,7 +359,7 @@ mod tests {
         b.add(&game("1-0", &NO_CASTLE), &Fixed(Some(1)), &opt);
         let dir =
             std::env::temp_dir().join(format!("endgames-pipeline-test-{}", std::process::id()));
-        b.write(&dir, &["test".into()]).unwrap();
+        b.write(&dir, &["test".into()], 31).unwrap();
         let m: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(m["shards"].as_array().unwrap().len(), 1);

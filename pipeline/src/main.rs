@@ -22,6 +22,9 @@ struct Cli {
     /// Both players must be rated at least this high.
     #[arg(long, default_value_t = 0)]
     min_elo: u32,
+    /// Attribution label recorded in the manifest (defaults to the PGN path).
+    #[arg(long)]
+    source: Option<String>,
     /// Keep only games that carry `[%clk]` annotations.
     #[arg(long)]
     require_clock: bool,
@@ -47,7 +50,8 @@ fn main() -> std::io::Result<()> {
             eprintln!("{} games, {} kept", i + 1, b.stats.kept);
         }
     }
-    b.write(&cli.out, std::slice::from_ref(&cli.pgn))?;
+    let source = cli.source.clone().unwrap_or_else(|| cli.pgn.clone());
+    b.write(&cli.out, &[source], cli.max_pieces)?;
     eprintln!("{:#?}", b.stats);
     Ok(())
 }

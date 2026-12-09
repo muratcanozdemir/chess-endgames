@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { loadEngine } from "../web/js/engine.js";
-import { matchClasses, summarise, checkVersion } from "../web/js/lookup.js";
+import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, PRESETS } from "../web/js/board.js";
+import { matchClasses, summarise, byTablebase, checkVersion } from "../web/js/lookup.js";
 
-const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/release/endgames_wasm.wasm");
+const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
 const e = await loadEngine(wasm);
 
 const a = e.analyze("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
@@ -19,4 +20,27 @@ const shard = { classes: [{ features: a.features, tb: 2, games: 3, human: [1, 1,
 assert.equal(summarise(matchClasses(shard, a.features))[0].tablebase, "win");
 assert.throws(() => checkVersion(a.version, "0000000000000000"));
 checkVersion(a.version, a.version);
+const agg = byTablebase([
+  { tb: 2, games: 3, human: [0, 1, 2], example_fen: "a" },
+  { tb: 2, games: 2, human: [1, 0, 1], example_fen: "b" },
+  { tb: 1, games: 1, human: [0, 1, 0], example_fen: "c" },
+]);
+assert.deepEqual(agg.map((r) => [r.tablebase, r.games, r.losses, r.draws, r.wins]), [["win", 5, 1, 1, 3], ["draw", 1, 0, 1, 0]]);
+// board logic
+for (const p of PRESETS) {
+  const { board, stm } = boardFromFen(p.fen);
+  assert.equal(fenFromBoard(board, stm), p.fen.split(" ").slice(0, 2).join(" ") + " - - 0 1", p.name);
+  assert.equal(problem(board), null, p.name);
+  assert.equal(e.analyze(fenFromBoard(board, stm)).ok, true, p.name);
+}
+assert.equal(describe("KRPvKR"), "Rook + pawn vs rook");
+assert.equal(describe("KPvK"), "Pawn vs king");
+assert.equal(describe("KBNvK"), "Bishop + knight vs king");
+assert.equal(describe("KRvKP"), "Rook vs pawn");
+assert.equal(canPlace("P", 3), false); // a pawn on rank 1
+assert.equal(canPlace("p", 60), false); // a pawn on rank 8
+let bd = boardFromFen("8/8/8/8/8/8/8/K6k w").board;
+bd = place(bd, 10, "K");
+assert.equal(bd[0], null); // second white king replaces the first
+assert.equal(move(bd, 10, 18)[18], "K");
 console.log("wasm smoke ok", a.version, a.signature);

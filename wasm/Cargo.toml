@@ -16,10 +16,3 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 endgames-core = { path = "../core", version = "0.1.0" }
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true

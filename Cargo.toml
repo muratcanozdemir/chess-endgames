@@ -8,6 +8,14 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/muratcanozdemir/chess-endgames"
 homepage = "https://muratcanozdemir.github.io/chess-endgames/"
-readme = "README.md"
 keywords = ["chess", "endgame", "tablebase", "syzygy"]
 categories = ["games"]
+
+# Size-optimised build for the browser: cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

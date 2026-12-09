@@ -31,13 +31,13 @@ jobs:
       - name: Test before publishing
         run: |
           cargo test --workspace
-          cargo build -p endgames-wasm --release --target wasm32-unknown-unknown
+          cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown
           node tests/wasm_smoke.mjs
       - name: Assemble web app
         run: |
           mkdir -p _site
           cp -r web/* _site/
-          cp target/wasm32-unknown-unknown/release/endgames_wasm.wasm _site/
+          cp target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm _site/
           if [ -f site-data/manifest.json ]; then mkdir -p _site/data && cp -r site-data/* _site/data/; fi
       - name: API docs (rustdoc)
         run: |

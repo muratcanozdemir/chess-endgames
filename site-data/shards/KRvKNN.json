@@ -1,0 +1,1 @@
+{"feature_version":"1e0e7da3500cb839","signature":"KRvKNN","classes":[{"features":[0,3,0,0,0,0,0,0,0,-1,-1,1,3],"tb":1,"games":1,"human":[0,1,0],"flagged":0,"example_fen":"8/8/8/8/1k2K3/3N3r/3N4/8 b - - 0 81"},{"features":[1,5,0,0,0,0,0,0,0,-1,-1,0,2],"tb":1,"games":1,"human":[0,1,0],"flagged":0,"example_fen":"4k3/8/2N5/8/2N5/4K3/5r2/8 w - - 0 64"}]}

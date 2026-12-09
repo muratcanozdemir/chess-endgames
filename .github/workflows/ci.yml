@@ -26,6 +26,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - name: Build WASM
-        run: cargo build -p endgames-wasm --release --target wasm32-unknown-unknown
+        run: cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown
       - name: WASM smoke test
         run: node tests/wasm_smoke.mjs

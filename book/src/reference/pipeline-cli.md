@@ -11,6 +11,7 @@ endgames-pipeline [OPTIONS] --tb <TB>
 | `--out <DIR>` | `data` | Output directory (`manifest.json`, `shards/`). |
 | `--max-pieces <N>` | 6 | Take the first position with at most N pieces. |
 | `--min-elo <N>` | 0 | Both players must be rated at least N. |
+| `--source <TEXT>` | PGN path | Attribution label stored in the manifest, e.g. `Lichess broadcasts 2026-11 (CC BY-SA 4.0)`. |
 | `--require-clock` | off | Keep only games with `[%clk]` annotations. |
 
 Example:
