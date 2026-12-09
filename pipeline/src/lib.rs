@@ -265,10 +265,30 @@ pub struct PatternStat {
     pub examples: Vec<PatternExample>,
 }
 
+/// A hand-picked game from chess history whose endgame is in the library. These games are shown,
+/// not counted: a curated list is not a sample, so it never enters the class statistics.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct LibraryGame {
+    #[serde(flatten)]
+    pub example: Example,
+    /// Piece set and coarse class key of the endgame position, so the page can compare the game
+    /// with the class it belongs to.
+    pub signature: String,
+    pub coarse: Coarse,
+    /// Tablebase result for the side to move in the position (0 loss, 1 draw, 2 win).
+    pub tb: Wdl3,
+    /// `[Date]` as written in the source, e.g. `1927.09.17` or `1927.??.??`.
+    pub date: String,
+    /// Why the game is in the library (empty if the source gave no note).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
 #[derive(Default)]
 pub struct Builder {
     classes: BTreeMap<Key, Class>,
     patterns: BTreeMap<Pattern, PatternStat>,
+    library: Vec<LibraryGame>,
     pub stats: Stats,
 }
 
@@ -343,6 +363,92 @@ impl Builder {
         class.examples.truncate(MAX_EXAMPLES);
         self.scan_patterns(game, &entry_pos, entry, oracle);
         self.stats.kept += 1;
+    }
+
+    /// Add a curated historic game to the library. Unlike [`Builder::add`] this changes no class
+    /// statistics, and it says why a game was left out instead of dropping it silently.
+    pub fn add_library(
+        &mut self,
+        game: &Game,
+        oracle: &dyn Oracle,
+        max_pieces: u32,
+    ) -> Result<(), String> {
+        if game.non_standard {
+            return Err("not a standard game from the standard start position".into());
+        }
+        // A curated game must replay in full: a typo in the source would otherwise look like
+        // "never reaches the piece limit".
+        let mut replay = Chess::default();
+        let mut least = replay.board().occupied().count();
+        for (i, m) in game.moves.iter().enumerate() {
+            let mv = m
+                .san
+                .parse::<San>()
+                .ok()
+                .and_then(|s| s.to_move(&replay).ok());
+            let Some(mv) = mv else {
+                return Err(format!(
+                    "illegal or unreadable move {} ({})",
+                    i / 2 + 1,
+                    m.san
+                ));
+            };
+            replay.play_unchecked(mv);
+            least = least.min(replay.board().occupied().count());
+        }
+        let (pos, entry) = first_endgame(game, max_pieces).ok_or_else(|| {
+            format!("the game never gets down to {max_pieces} pieces (fewest: {least})")
+        })?;
+        let human = human_result(&game.result, pos.turn() == shakmaty::Color::White)
+            .ok_or("no result (1-0, 0-1 or 1/2-1/2)")?;
+        let fen = Fen::from_position(&pos, EnPassantMode::Legal).to_string();
+        let canon = canonicalize_fen(&fen)
+            .map_err(|_| "castling rights remain in the endgame position".to_string())?;
+        let tb = oracle
+            .wdl(&pos)
+            .ok_or("the tablebase has no result for the position")?;
+        let flagged = game.moves[entry..].iter().any(|m| m.is_error());
+        let entry_game = LibraryGame {
+            example: Example {
+                url: game.url.clone(),
+                white: game.white.clone(),
+                black: game.black.clone(),
+                event: game.event.clone(),
+                fen,
+                human,
+                entry,
+                flagged,
+                moves: continuation(game, entry),
+            },
+            signature: canon.signature.clone(),
+            coarse: coarse(&features(&canon)),
+            tb,
+            date: game.date.clone(),
+            note: game.note.clone(),
+        };
+        let same = |g: &LibraryGame| {
+            g.example.white == entry_game.example.white
+                && g.example.black == entry_game.example.black
+                && g.date == entry_game.date
+                && g.example.fen == entry_game.example.fen
+        };
+        if self.library.iter().any(same) {
+            return Err("already in the library (same players, date and position)".into());
+        }
+        self.library.push(entry_game);
+        self.library.sort_by(|a, b| {
+            (&a.date, &a.example.url, &a.example.fen).cmp(&(
+                &b.date,
+                &b.example.url,
+                &b.example.fen,
+            ))
+        });
+        Ok(())
+    }
+
+    /// The games added with [`Builder::add_library`], oldest first.
+    pub fn library(&self) -> &[LibraryGame] {
+        &self.library
     }
 
     /// Replay the endgame and count the game under each named position it reaches, once per
@@ -448,6 +554,10 @@ impl Builder {
             max_pieces,
             sources,
             shards: entries,
+            library: (!self.library.is_empty()).then(|| ManifestLibrary {
+                file: "library.json".into(),
+                games: self.library.len(),
+            }),
             patterns: Pattern::ALL
                 .iter()
                 .map(|&p| {
@@ -462,6 +572,13 @@ impl Builder {
                 })
                 .collect(),
         };
+        if !self.library.is_empty() {
+            let lib = Library {
+                feature_version: format!("{FEATURE_VERSION:016x}"),
+                games: &self.library,
+            };
+            std::fs::write(out.join("library.json"), serde_json::to_vec(&lib)?)?;
+        }
         std::fs::write(
             out.join("manifest.json"),
             serde_json::to_vec_pretty(&manifest)?,
@@ -549,6 +666,21 @@ struct Manifest<'a> {
     /// Named positions (Lucena, Philidor, Vančura): how often the tablebase agrees with the
     /// textbook verdict, and how players fared. Optional for readers: older data has none.
     patterns: Vec<ManifestPattern>,
+    /// Curated games from chess history, in their own file. Absent when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library: Option<ManifestLibrary>,
+}
+
+#[derive(Serialize)]
+struct ManifestLibrary {
+    file: String,
+    games: usize,
+}
+
+#[derive(Serialize)]
+struct Library<'a> {
+    feature_version: String,
+    games: &'a [LibraryGame],
 }
 
 #[derive(Serialize)]
@@ -629,6 +761,44 @@ mod tests {
             non_standard: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn library_games_are_kept_apart_from_the_class_statistics() {
+        let mut g = game("1/2-1/2", &NO_CASTLE);
+        g.white = "Lasker".into();
+        g.black = "Capablanca".into();
+        g.date = "1914.04.21".into();
+        g.note = "a note".into();
+        g.url = "https://example.org/game".into();
+        let mut b = Builder::default();
+        // 31 pieces after the last capture: a limit of 31 makes that position the entry.
+        b.add_library(&g, &Fixed(Some(1)), 31).unwrap();
+        assert_eq!(b.library().len(), 1);
+        let lg = &b.library()[0];
+        assert_eq!((lg.tb, lg.example.human, lg.example.entry), (1, 1, 9));
+        assert_eq!(
+            (lg.date.as_str(), lg.note.as_str()),
+            ("1914.04.21", "a note")
+        );
+        // No class statistics were touched.
+        assert!(b.shards().is_empty());
+        assert_eq!(b.stats.games, 0);
+        // The same game again is refused, with a reason.
+        assert!(b
+            .add_library(&g, &Fixed(Some(1)), 31)
+            .unwrap_err()
+            .contains("already"));
+        // So are a game that never gets there and one without a result.
+        assert!(b.add_library(&g, &Fixed(Some(1)), 5).is_err());
+        let mut open = g.clone();
+        open.result = "*".into();
+        open.date = "1914.04.22".into();
+        assert!(b
+            .add_library(&open, &Fixed(Some(1)), 31)
+            .unwrap_err()
+            .contains("result"));
+        assert!(b.add_library(&g, &Fixed(None), 31).is_err());
     }
 
     #[test]

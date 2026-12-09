@@ -25,6 +25,10 @@ struct Cli {
     /// Attribution label recorded in the manifest (defaults to the PGN path).
     #[arg(long)]
     source: Option<String>,
+    /// PGN file of hand-picked historic games (repeatable). They go into `library.json`, are
+    /// never counted in the class statistics, and any game that cannot be used is reported.
+    #[arg(long)]
+    library: Vec<PathBuf>,
     /// Keep only games that carry `[%clk]` annotations.
     #[arg(long)]
     require_clock: bool,
@@ -49,6 +53,19 @@ fn main() -> std::io::Result<()> {
         if (i + 1) % 50_000 == 0 {
             eprintln!("{} games, {} kept", i + 1, b.stats.kept);
         }
+    }
+    for path in &cli.library {
+        let mut kept = 0;
+        for g in pgn::read_games(BufReader::new(std::fs::File::open(path)?)) {
+            match b.add_library(&g, &oracle, cli.max_pieces) {
+                Ok(()) => kept += 1,
+                Err(why) => eprintln!(
+                    "library: skipped {} - {} ({}, {}): {why}",
+                    g.white, g.black, g.date, g.event
+                ),
+            }
+        }
+        eprintln!("library: {kept} games from {}", path.display());
     }
     let source = cli.source.clone().unwrap_or_else(|| cli.pgn.clone());
     b.write(&cli.out, &[source], cli.max_pieces)?;

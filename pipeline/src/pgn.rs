@@ -38,6 +38,10 @@ pub struct Game {
     pub black: String,
     pub event: String,
     pub url: String,
+    /// `[Date]` as written (`1927.09.17`, `1927.??.??`), and a free-text `[Note]`: why a game in
+    /// the historic library is there.
+    pub date: String,
+    pub note: String,
     /// Custom start position (`[FEN]`) or a variant: replaying from the standard start would be wrong.
     pub non_standard: bool,
 }
@@ -162,6 +166,10 @@ pub fn read_games<R: BufRead>(r: R) -> impl Iterator<Item = Game> {
                         "BroadcastName" => g.event = v.to_string(),
                         "Event" if g.event.is_empty() => g.event = v.to_string(),
                         "GameURL" => g.url = v.to_string(),
+                        // Curated games carry the page they were taken from.
+                        "Source" if g.url.is_empty() => g.url = v.to_string(),
+                        "Date" => g.date = v.to_string(),
+                        "Note" => g.note = v.to_string(),
                         "FEN" => g.non_standard = true,
                         "Variant" if !matches!(v, "Standard" | "From Position") => {
                             g.non_standard = true
