@@ -2,8 +2,8 @@
 
 The published site uses a **rolling window of the latest 24 months** of Lichess broadcast games
 (about 740 000 games, 51 000 endgames), with positions of **up to 5 pieces**. The `Pages`
-workflow builds it on every deploy and on the 3rd of each month (`schedule`), so nothing
-generated is committed:
+workflow builds it, at most once a week (and again when the pipeline code changes or Lichess
+publishes a new month; see [CI/CD](ci-cd.md)), so nothing generated is committed:
 
 1. download the 3-4-5 piece Syzygy WDL tables (about 380 MB, cached by `actions/cache`) and
    verify their MD5 sums against the published list;
