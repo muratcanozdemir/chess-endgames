@@ -74,13 +74,22 @@ fn king(c: &Canon, black: bool) -> (i32, i32) {
 
 /// Rule of the square for a pawn against the opposing king:
 /// 0 = no pawn, 1 = king outside the square (pawn runs), 2 = king inside (king catches).
-fn square_rule(pawn: Option<(i32, i32, i32)>, black_pawn: bool, defender: (i32, i32), defender_to_move: bool) -> i8 {
+fn square_rule(
+    pawn: Option<(i32, i32, i32)>,
+    black_pawn: bool,
+    defender: (i32, i32),
+    defender_to_move: bool,
+) -> i8 {
     let Some((f, rel, _)) = pawn else { return 0 };
     let promo = (f, if black_pawn { 0 } else { 7 });
     // Moves the pawn needs to promote (double step from the 2nd rank).
     let d = if rel == 1 { 5 } else { 7 - rel };
     let reach = d + i32::from(defender_to_move);
-    if cheb(defender, promo) <= reach { 2 } else { 1 }
+    if cheb(defender, promo) <= reach {
+        2
+    } else {
+        1
+    }
 }
 
 pub fn features(c: &Canon) -> Features {
@@ -140,7 +149,11 @@ mod tests {
         for fen in fens {
             let p = Pos::from_fen(fen).unwrap();
             let want = features(&canonicalize(&p).unwrap());
-            let group: Vec<u8> = if p.has_pawns() { vec![0, 1] } else { (0..8).collect() };
+            let group: Vec<u8> = if p.has_pawns() {
+                vec![0, 1]
+            } else {
+                (0..8).collect()
+            };
             for swap in [false, true] {
                 for &g in &group {
                     let got = features(&canonicalize(&p.transform(swap, g)).unwrap());

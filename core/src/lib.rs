@@ -86,7 +86,11 @@ impl Pos {
                     'k' => KING,
                     _ => return Err(Error::BadFen("bad piece")),
                 };
-                sq[rank * 8 + file] = if ch.is_ascii_uppercase() { r } else { r | BLACK };
+                sq[rank * 8 + file] = if ch.is_ascii_uppercase() {
+                    r
+                } else {
+                    r | BLACK
+                };
                 file += 1;
             }
             if file != 8 {
@@ -136,7 +140,10 @@ impl Pos {
             }
             out[r * 8 + f] = piece;
         }
-        Pos { sq: out, white_to_move: self.white_to_move != swap }
+        Pos {
+            sq: out,
+            white_to_move: self.white_to_move != swap,
+        }
     }
 
     /// Piece counts `[Q, R, B, N, P]` for one colour.
@@ -202,7 +209,11 @@ pub fn canonicalize(pos: &Pos) -> Result<Canon, Error> {
     } else {
         &[false, true]
     };
-    let group: &[u8] = if pos.has_pawns() { &[0, 1] } else { &[0, 1, 2, 3, 4, 5, 6, 7] };
+    let group: &[u8] = if pos.has_pawns() {
+        &[0, 1]
+    } else {
+        &[0, 1, 2, 3, 4, 5, 6, 7]
+    };
     let mut best: Option<Pos> = None;
     for &s in swaps {
         for &g in group {
@@ -213,7 +224,11 @@ pub fn canonicalize(pos: &Pos) -> Result<Canon, Error> {
         }
     }
     let best = best.expect("at least one candidate");
-    Ok(Canon { signature: best.signature(), key: best.key(), pos: best })
+    Ok(Canon {
+        signature: best.signature(),
+        key: best.key(),
+        pos: best,
+    })
 }
 
 /// Convenience: FEN -> canonical form.
@@ -226,11 +241,11 @@ mod tests {
     use super::*;
 
     const FENS: &[&str] = &[
-        "8/8/8/4k3/8/2K5/6R1/8 w - - 0 1",           // KRvK, no pawns
-        "8/5k2/8/8/3K4/8/4P3/8 w - - 0 1",            // KPvK
-        "8/8/1k6/3p4/8/2K2B2/8/8 b - - 0 1",         // KBvKP
-        "8/2k5/4p3/8/1P6/3K4/8/6r1 w - - 0 1",        // KPvKRP
-        "8/8/4k3/3n4/8/1B6/3K4/2N5 w - - 0 1",        // KBNvKN
+        "8/8/8/4k3/8/2K5/6R1/8 w - - 0 1",     // KRvK, no pawns
+        "8/5k2/8/8/3K4/8/4P3/8 w - - 0 1",     // KPvK
+        "8/8/1k6/3p4/8/2K2B2/8/8 b - - 0 1",   // KBvKP
+        "8/2k5/4p3/8/1P6/3K4/8/6r1 w - - 0 1", // KPvKRP
+        "8/8/4k3/3n4/8/1B6/3K4/2N5 w - - 0 1", // KBNvKN
     ];
 
     #[test]
@@ -248,7 +263,11 @@ mod tests {
         for fen in FENS {
             let p = Pos::from_fen(fen).unwrap();
             let want = canonicalize(&p).unwrap();
-            let group: Vec<u8> = if p.has_pawns() { vec![0, 1] } else { (0..8).collect() };
+            let group: Vec<u8> = if p.has_pawns() {
+                vec![0, 1]
+            } else {
+                (0..8).collect()
+            };
             for swap in [false, true] {
                 for &g in &group {
                     let t = p.transform(swap, g);
@@ -265,7 +284,10 @@ mod tests {
         // Flipping ranks without swapping colours is NOT a symmetry when pawns exist.
         let p = Pos::from_fen("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1").unwrap();
         let flipped = p.transform(false, 2);
-        assert_ne!(canonicalize(&p).unwrap().key, canonicalize(&flipped).unwrap().key);
+        assert_ne!(
+            canonicalize(&p).unwrap().key,
+            canonicalize(&flipped).unwrap().key
+        );
     }
 
     #[test]

@@ -1,0 +1,53 @@
+use clap::Parser;
+use endgames_pipeline::{pgn, Builder, Options, Syzygy};
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+
+/// Build endgame class shards from PGN games and Syzygy WDL tables.
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    /// PGN file, or `-` for stdin (e.g. `zstdcat broadcasts.pgn.zst | endgames-pipeline ... --pgn -`).
+    #[arg(long, default_value = "-")]
+    pgn: String,
+    /// Directory with Syzygy `.rtbw` tables.
+    #[arg(long)]
+    tb: PathBuf,
+    /// Output directory (writes `manifest.json` and `shards/`).
+    #[arg(long, default_value = "data")]
+    out: PathBuf,
+    /// Take the first position with at most this many pieces.
+    #[arg(long, default_value_t = 6)]
+    max_pieces: u32,
+    /// Both players must be rated at least this high.
+    #[arg(long, default_value_t = 0)]
+    min_elo: u32,
+    /// Keep only games that carry `[%clk]` annotations.
+    #[arg(long)]
+    require_clock: bool,
+}
+
+fn main() -> std::io::Result<()> {
+    let cli = Cli::parse();
+    let oracle = Syzygy::open(&cli.tb)?;
+    let input: Box<dyn BufRead> = if cli.pgn == "-" {
+        Box::new(BufReader::new(std::io::stdin().lock()))
+    } else {
+        Box::new(BufReader::new(std::fs::File::open(&cli.pgn)?))
+    };
+    let opt = Options {
+        max_pieces: cli.max_pieces,
+        min_elo: cli.min_elo,
+        require_clock: cli.require_clock,
+    };
+    let mut b = Builder::default();
+    for (i, g) in pgn::read_games(input).enumerate() {
+        b.add(&g, &oracle, &opt);
+        if (i + 1) % 50_000 == 0 {
+            eprintln!("{} games, {} kept", i + 1, b.stats.kept);
+        }
+    }
+    b.write(&cli.out, std::slice::from_ref(&cli.pgn))?;
+    eprintln!("{:#?}", b.stats);
+    Ok(())
+}

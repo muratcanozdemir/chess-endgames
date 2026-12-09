@@ -1,0 +1,323 @@
+//! Offline pipeline: PGN games -> first position with at most N pieces -> tablebase result ->
+//! equivalence classes (piece set, tablebase result, discrete feature vector) -> JSON shards.
+
+pub mod pgn;
+
+use endgames_core::{canonicalize_fen, features, Features, FEATURE_NAMES, FEATURE_VERSION};
+use pgn::Game;
+use serde::Serialize;
+use shakmaty::{fen::Fen, san::San, CastlingMode, Chess, EnPassantMode, Position};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// Result of a game or a tablebase probe from the side to move's point of view:
+/// 0 = loss, 1 = draw, 2 = win. Cursed wins and blessed losses count as draws.
+pub type Wdl3 = usize;
+
+/// Source of exact tablebase results.
+pub trait Oracle {
+    /// Result for the side to move, or `None` when no table covers the position.
+    fn wdl(&self, pos: &Chess) -> Option<Wdl3>;
+}
+
+/// Syzygy tables on disk.
+pub struct Syzygy(pub shakmaty_syzygy::Tablebase<Chess>);
+
+impl Syzygy {
+    pub fn open(dir: &Path) -> std::io::Result<Self> {
+        let mut tb = shakmaty_syzygy::Tablebase::new();
+        let n = tb.add_directory(dir)?;
+        eprintln!("loaded {n} Syzygy tables from {}", dir.display());
+        Ok(Syzygy(tb))
+    }
+}
+
+impl Oracle for Syzygy {
+    fn wdl(&self, pos: &Chess) -> Option<Wdl3> {
+        use shakmaty_syzygy::Wdl;
+        // Exact with WDL tables alone: the position directly follows a capture (a zeroing move).
+        match self.0.probe_wdl_after_zeroing(pos).ok()? {
+            Wdl::Loss => Some(0),
+            Wdl::Win => Some(2),
+            Wdl::BlessedLoss | Wdl::Draw | Wdl::CursedWin => Some(1),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub max_pieces: u32,
+    pub min_elo: u32,
+    pub require_clock: bool,
+}
+
+/// Replay `game` and return the first position with at most `max_pieces` pieces.
+pub fn first_endgame(game: &Game, max_pieces: u32) -> Option<Chess> {
+    let mut pos = Chess::default();
+    if pos.board().occupied().count() as u32 <= max_pieces {
+        return Some(pos);
+    }
+    for san in &game.moves {
+        let san: San = san.parse().ok()?;
+        let mv = san.to_move(&pos).ok()?;
+        pos.play_unchecked(mv);
+        if pos.board().occupied().count() as u32 <= max_pieces {
+            return Some(pos);
+        }
+    }
+    None
+}
+
+/// Game result from the point of view of `white` (true) or black.
+fn human_result(result: &str, stm_white: bool) -> Option<Wdl3> {
+    let w = match result {
+        "1-0" => 2,
+        "1/2-1/2" => 1,
+        "0-1" => 0,
+        _ => return None,
+    };
+    Some(if stm_white { w } else { 2 - w })
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Class {
+    pub features: Features,
+    /// Tablebase result for the side to move: 0 loss, 1 draw, 2 win.
+    pub tb: Wdl3,
+    pub games: u32,
+    /// Human results for the side to move: `[losses, draws, wins]`.
+    pub human: [u32; 3],
+    pub example_fen: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Stats {
+    pub games: u64,
+    pub filtered: u64,
+    pub no_endgame: u64,
+    pub no_result: u64,
+    pub unsupported: u64,
+    pub no_tablebase: u64,
+    pub kept: u64,
+}
+
+type Key = (String, usize, Features);
+
+#[derive(Default)]
+pub struct Builder {
+    classes: BTreeMap<Key, Class>,
+    pub stats: Stats,
+}
+
+impl Builder {
+    pub fn add(&mut self, game: &Game, oracle: &dyn Oracle, opt: &Options) {
+        self.stats.games += 1;
+        let elo_ok = game.white_elo.unwrap_or(0) >= opt.min_elo
+            && game.black_elo.unwrap_or(0) >= opt.min_elo;
+        if !elo_ok || (opt.require_clock && !game.has_clock) {
+            self.stats.filtered += 1;
+            return;
+        }
+        let Some(pos) = first_endgame(game, opt.max_pieces) else {
+            self.stats.no_endgame += 1;
+            return;
+        };
+        let stm_white = pos.turn() == shakmaty::Color::White;
+        let Some(human) = human_result(&game.result, stm_white) else {
+            self.stats.no_result += 1;
+            return;
+        };
+        let fen = Fen::from_position(&pos, EnPassantMode::Legal).to_string();
+        // The core requires no castling rights; shakmaty prints them if still present.
+        let Ok(canon) = canonicalize_fen(&fen) else {
+            self.stats.unsupported += 1;
+            return;
+        };
+        let Some(tb) = oracle.wdl(&pos) else {
+            self.stats.no_tablebase += 1;
+            return;
+        };
+        // Colour swap keeps the side-to-move player the same, so stm-relative results
+        // for both the human result and the tablebase need no adjustment.
+        let f = features(&canon);
+        let class = self
+            .classes
+            .entry((canon.signature.clone(), tb, f))
+            .or_insert_with(|| Class {
+                features: f,
+                tb,
+                games: 0,
+                human: [0; 3],
+                example_fen: fen,
+            });
+        class.games += 1;
+        class.human[human] += 1;
+        self.stats.kept += 1;
+    }
+
+    pub fn shards(&self) -> BTreeMap<&str, Vec<&Class>> {
+        let mut m: BTreeMap<&str, Vec<&Class>> = BTreeMap::new();
+        for ((sig, _, _), c) in &self.classes {
+            m.entry(sig.as_str()).or_default().push(c);
+        }
+        m
+    }
+
+    /// Write `shards/<signature>.json` and `manifest.json` into `out`.
+    pub fn write(&self, out: &Path, sources: &[String]) -> std::io::Result<()> {
+        let dir = out.join("shards");
+        std::fs::create_dir_all(&dir)?;
+        let mut entries = Vec::new();
+        for (sig, classes) in self.shards() {
+            let file = format!("{sig}.json");
+            let shard = Shard {
+                feature_version: format!("{FEATURE_VERSION:016x}"),
+                signature: sig,
+                classes: &classes,
+            };
+            std::fs::write(dir.join(&file), serde_json::to_vec(&shard)?)?;
+            entries.push(ManifestShard {
+                signature: sig.to_string(),
+                file: format!("shards/{file}"),
+                classes: classes.len(),
+                games: classes.iter().map(|c| c.games as u64).sum(),
+            });
+        }
+        let manifest = Manifest {
+            feature_version: format!("{FEATURE_VERSION:016x}"),
+            feature_names: &FEATURE_NAMES,
+            result_encoding:
+                "0=loss 1=draw 2=win, side-to-move relative; cursed/blessed count as draw",
+            data_license: "CC BY-SA 4.0 (derived from Lichess broadcast games)",
+            sources,
+            shards: entries,
+        };
+        std::fs::write(
+            out.join("manifest.json"),
+            serde_json::to_vec_pretty(&manifest)?,
+        )?;
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+struct Shard<'a> {
+    feature_version: String,
+    signature: &'a str,
+    classes: &'a [&'a Class],
+}
+
+#[derive(Serialize)]
+struct ManifestShard {
+    signature: String,
+    file: String,
+    classes: usize,
+    games: u64,
+}
+
+#[derive(Serialize)]
+struct Manifest<'a> {
+    feature_version: String,
+    feature_names: &'a [&'a str],
+    result_encoding: &'a str,
+    data_license: &'a str,
+    sources: &'a [String],
+    shards: Vec<ManifestShard>,
+}
+
+// `CastlingMode` is re-exported for callers that build positions from FEN.
+#[allow(unused_imports)]
+use CastlingMode as _;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixed(Option<Wdl3>);
+    impl Oracle for Fixed {
+        fn wdl(&self, _: &Chess) -> Option<Wdl3> {
+            self.0
+        }
+    }
+
+    /// Both kings have moved (no castling rights); the last move is a capture (31 pieces left).
+    const NO_CASTLE: [&str; 9] = ["e4", "e5", "Ke2", "Ke7", "Ke1", "Ke8", "Nf3", "Nf6", "Nxe5"];
+
+    fn game(result: &str, moves: &[&str]) -> Game {
+        Game {
+            white_elo: Some(2600),
+            black_elo: Some(2600),
+            result: result.into(),
+            moves: moves.iter().map(|s| s.to_string()).collect(),
+            has_clock: true,
+        }
+    }
+
+    #[test]
+    fn finds_first_position_at_piece_threshold() {
+        let g = game("1-0", &["e4", "d5", "exd5", "Qxd5"]);
+        // 32 pieces at start, 31 after 1.e4 d5 2.exd5 (3 plies), 30 after ...Qxd5.
+        let p = first_endgame(&g, 31).unwrap();
+        assert_eq!(p.board().occupied().count(), 31);
+        assert_eq!(p.turn(), shakmaty::Color::Black);
+        assert!(first_endgame(&g, 20).is_none());
+    }
+
+    #[test]
+    fn human_result_is_side_to_move_relative() {
+        assert_eq!(human_result("1-0", true), Some(2));
+        assert_eq!(human_result("1-0", false), Some(0));
+        assert_eq!(human_result("1/2-1/2", false), Some(1));
+        assert_eq!(human_result("*", true), None);
+    }
+
+    #[test]
+    fn aggregates_and_counts_skips() {
+        let opt = Options {
+            max_pieces: 31,
+            min_elo: 2500,
+            require_clock: false,
+        };
+        let mut b = Builder::default();
+        let g = game("1-0", &NO_CASTLE);
+        b.add(&g, &Fixed(Some(2)), &opt);
+        b.add(&g, &Fixed(Some(2)), &opt);
+        b.add(&game("0-1", &NO_CASTLE), &Fixed(Some(2)), &opt);
+        b.add(&g, &Fixed(None), &opt); // no table
+        let mut low = g.clone();
+        low.white_elo = Some(1800);
+        b.add(&low, &Fixed(Some(2)), &opt); // filtered
+        b.add(&game("1-0", &["e4"]), &Fixed(Some(2)), &opt); // never reaches 31 pieces
+        assert_eq!(b.stats.kept, 3);
+        assert_eq!(b.stats.no_tablebase, 1);
+        assert_eq!(b.stats.filtered, 1);
+        assert_eq!(b.stats.no_endgame, 1);
+        // Black to move in all three; two white wins (stm loses), one black win (stm wins).
+        let shards = b.shards();
+        assert_eq!(shards.len(), 1);
+        let class = shards.values().next().unwrap()[0];
+        assert_eq!(class.games, 3);
+        assert_eq!(class.human, [2, 0, 1]);
+    }
+
+    #[test]
+    fn writes_manifest_and_shards() {
+        let opt = Options {
+            max_pieces: 31,
+            min_elo: 0,
+            require_clock: false,
+        };
+        let mut b = Builder::default();
+        b.add(&game("1-0", &NO_CASTLE), &Fixed(Some(1)), &opt);
+        let dir =
+            std::env::temp_dir().join(format!("endgames-pipeline-test-{}", std::process::id()));
+        b.write(&dir, &["test".into()]).unwrap();
+        let m: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(m["shards"].as_array().unwrap().len(), 1);
+        assert_eq!(m["feature_version"].as_str().unwrap().len(), 16);
+        let file = m["shards"][0]["file"].as_str().unwrap();
+        assert!(dir.join(file).exists());
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
