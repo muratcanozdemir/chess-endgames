@@ -1,7 +1,7 @@
 [package]
 name = "endgames-wasm"
 description = "WASM build of endgames-core: FEN in, canonical key + class features out"
-version.workspace = true
+version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
