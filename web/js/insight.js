@@ -75,10 +75,22 @@ export function exampleGames(classes, limit = 6) {
 /** Move number (full moves) at which the endgame began, from plies played. */
 export const entryMove = (ex) => Math.floor(ex.entry / 2) + 1;
 
-/** One-line title for a game. */
+/** Year from a PGN date such as `1927.09.17` or `1927.??.??`, or "" if there is none. */
+export const gameYear = (date) => (typeof date === "string" && /^\d{4}/.test(date) ? date.slice(0, 4) : "");
+
+/** One-line title for a game; historic games carry a date, so their year is shown. */
 export function gameTitle(ex) {
   const who = ex.white && ex.black ? `${ex.white} – ${ex.black}` : "Game";
-  return ex.event ? `${who} (${ex.event})` : who;
+  const bits = [ex.event, gameYear(ex.date)].filter(Boolean);
+  return bits.length ? `${who} (${bits.join(", ")})` : who;
+}
+
+/** Where a game came from, as a link the page may open; `null` for anything it does not know. */
+export function sourceLink(url) {
+  if (typeof url !== "string") return null;
+  if (url.startsWith("https://lichess.org/")) return { href: url, label: "Open the game on Lichess" };
+  if (url.startsWith("https://pgnmentor.com/")) return { href: url, label: "Open the source file (PGN Mentor)" };
+  return null;
 }
 
 // ---------- headline: how many points did players give away? ----------

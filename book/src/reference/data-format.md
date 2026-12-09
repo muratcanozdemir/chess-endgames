@@ -81,5 +81,17 @@ Player names, the tournament name and the game link are copied from the broadcas
 Lichess publishes for public tournaments under CC BY-SA 4.0. Nothing else about a player is
 stored.
 
+## Historic library
+
+If the pipeline was given `--library`, the manifest has `"library": {"file": "library.json",
+"games": 45}` and `library.json` holds `{"feature_version": ..., "games": [...]}`, oldest first.
+Each game has the fields of an example (`white`, `black`, `event`, `url`, `fen`, `human`, `entry`,
+`flagged`, `moves`) plus `signature` and `coarse` (its class), `tb` (the tablebase result for the
+side to move in `fen`), `date` (the PGN date, often only the year is known: `1927.??.??`) and an
+optional `note`. These games are **not** counted in any class: `games`, `human` and the example
+lists of the shards never include them, because a hand-picked list is not a sample. The page shows
+them in *From chess history*. Like `moves` and `patterns`, the file is optional and does not change
+`format`.
+
 The browser compares `feature_version` in the manifest and each shard with the WASM module's
 version and refuses to show mismatched data.

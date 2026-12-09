@@ -8,7 +8,7 @@ import { newGame, current, movesFrom, play, undo, outcome, notation, sideToMove,
 import { Opponent, LEVELS, usableMove } from "./opponent.js";
 import {
   VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
-  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml,
+  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml, sourceLink, gameYear,
 } from "./insight.js";
 
 const DATA_FORMAT = 2;
@@ -25,6 +25,8 @@ const state = {
   gameList: [], // games listed under the result, indexed by data-game
   browse: null, // {sig, classes}: classes listed in the browse panel, indexed by data-cls
   showAllSets: false,
+  library: [], // hand-picked historic games, oldest first, indexed by data-lib
+  showAllLibrary: false,
   explain: null, // overlay facts for the position on the board (from the WASM module)
   showExplain: true,
   mode: "setup", // "setup" (edit the position) or "play" (move pieces by the rules)
@@ -184,7 +186,35 @@ function renderNamed() {
 }
 
 const placement = (fen) => fen.split(" ").slice(0, 2).join(" ");
-const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://lichess.org/") ? u : null);
+const sourceHtml = (u) => {
+  const s = sourceLink(u);
+  return s ? `<a href="${esc(s.href)}" target="_blank" rel="noopener">${esc(s.label)} \u2197</a>` : "";
+};
+
+/** The hand-picked historic games (data/library.json), loaded when the page starts; `[]` if none. */
+async function loadLibrary() {
+  if (!manifest.library) return [];
+  const lib = await (await fetch(`data/${manifest.library.file}`)).json();
+  checkVersion(manifest.feature_version, lib.feature_version);
+  return lib.games;
+}
+
+function renderLibrary() {
+  const games = state.library;
+  $("history").hidden = !games.length;
+  if (!games.length) return;
+  const shown = state.showAllLibrary ? games : games.slice(0, 12);
+  let h = "";
+  shown.forEach((g, i) => {
+    h +=
+      `<button type="button" class="card" data-lib="${i}">${miniBoardHtml(g.fen)}` +
+      `<b>${esc(g.white)} \u2013 ${esc(g.black)}</b>` +
+      `<small>${esc(gameYear(g.date))} \u00b7 ${esc(describe(g.signature))}</small>` +
+      `<small>${esc(g.note || g.event)}</small></button>`;
+  });
+  if (games.length > shown.length) h += `<button type="button" class="card more" id="alllib">Show all ${games.length} games</button>`;
+  $("library").innerHTML = h;
+}
 
 async function loadShard(entry) {
   if (!shards.has(entry.file)) {
@@ -197,14 +227,13 @@ async function loadShard(entry) {
 
 function gameCallout(game, found, side) {
   if (game.moved) {
-    const url = safeUrl(game.ex.url);
     return (
       `<div class="callout"><b>${esc(gameTitle(game.ex))}</b>` +
       `<span class="meta">you are playing on from move ${entryMove(game.ex)}</span>` +
       `<details class="hintbox"><summary>Hint</summary>` +
       (game.ex.moves ? `<p class="moves" aria-label="the real game, from the position you started in">${movesHtml(game.ex.moves)}</p>` : "<p>This data has no notation for the game.</p>") +
       `</details>` +
-      (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess \u2197</a>` : "") +
+      sourceHtml(game.ex.url) +
       `</div>`
     );
   }
@@ -218,9 +247,9 @@ function gameCallout(game, found, side) {
   const sameText = c.same
     ? ` Among the ${c.same.of} games in this comparison with the same tablebase verdict, <b>${pct(c.same.share)}</b> (${c.same.n}) ended the same way.`
     : "";
-  const url = safeUrl(game.ex.url);
   return (
     `<div class="callout"><b>${esc(gameTitle(game.ex))}</b>` +
+    (game.ex.note ? `<span class="meta">${esc(game.ex.note)}</span>` : "") +
     `<span class="meta">${game.pattern ? "reached at move" : "endgame began at move"} ${entryMove(game.ex)}</span>` +
     `<details class="hintbox"><summary>Hint</summary>` +
     (game.ex.moves ? `<p class="moves" aria-label="the rest of the game">${movesHtml(game.ex.moves)}</p>` : "") +
@@ -228,7 +257,7 @@ function gameCallout(game, found, side) {
     `${side} actually <b>${c.result}</b>, ${verdictText}.${sameText}` +
     (game.ex.flagged ? " A mistake was marked later in this endgame." : "") +
     `</p></details>` +
-    (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess \u2197</a>` : "") +
+    sourceHtml(game.ex.url) +
     `</div>`
   );
 }
@@ -238,12 +267,12 @@ function gamesList(found) {
   if (!state.gameList.length) return "";
   let h = `<h3>Real games from these classes</h3><p class="hint">Click one to put its position on the board and see how it compares.</p><div class="gcards">`;
   state.gameList.forEach((g, i) => {
-    const url = safeUrl(g.ex.url);
+    const src = sourceLink(g.ex.url);
     h +=
       `<div class="gcard">${miniBoardHtml(g.ex.fen)}<div class="gbody"><b>${esc(gameTitle(g.ex))}</b>` +
       `<small>move ${entryMove(g.ex)}</small>` +
       `<div class="btns"><button type="button" data-game="${i}">Show on board</button>` +
-      (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Lichess \u2197</a>` : "") +
+      (src ? ` <a href="${esc(src.href)}" target="_blank" rel="noopener">${src.href.startsWith("https://lichess.org/") ? "Lichess" : "Source"} \u2197</a>` : "") +
       `</div></div></div>`;
   });
   return h + "</div>";
@@ -393,6 +422,15 @@ $("sets").addEventListener("click", (e) => {
   }
   const card = e.target.closest(".card[data-set]");
   if (card) openSet(card.dataset.set);
+});
+$("library").addEventListener("click", (e) => {
+  if (e.target.closest("#alllib")) {
+    state.showAllLibrary = true;
+    return renderLibrary();
+  }
+  const b = e.target.closest("button[data-lib]");
+  const g = b && state.library[Number(b.dataset.lib)];
+  if (g) showGame({ ex: g, tb: g.tb, library: true });
 });
 $("named").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-pat]");
@@ -743,6 +781,13 @@ async function init() {
     $("dataset").textContent = `${manifest.shards.length} piece sets, ${games} games · ${manifest.sources.join(", ")}`;
     renderSets();
     renderNamed();
+    try {
+      state.library = await loadLibrary();
+    } catch (e) {
+      state.library = [];
+      $("library").innerHTML = `<p class="hint">${esc(e.message)}</p>`;
+    }
+    renderLibrary();
   } catch (e) {
     manifest = undefined;
     $("dataset").textContent = "no dataset available";
