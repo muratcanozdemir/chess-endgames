@@ -56,5 +56,5 @@ Publishing needs, once:
 3. *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*.
 
 The first release (0.1.0) was pinned with `release-as`; that pin is removed, so later versions
-follow the Conventional Commits since the last release (while below 1.0, a breaking change bumps
-the minor version and a feature the patch version).
+follow the Conventional Commits since the last release (while below 1.0, a breaking change or a
+feature bumps the minor version and a fix the patch version).
