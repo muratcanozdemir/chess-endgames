@@ -4,13 +4,19 @@
 //! 1. JS calls `alloc(n)`, writes the FEN into linear memory at the returned pointer.
 //! 2. JS calls `analyze(ptr, n)`; it returns `0` on success, `1` on error. `dealloc(ptr, n)` frees the input.
 //! 3. JS reads `result_len()` bytes at `result_ptr()`: a JSON object
-//!    `{"ok":true,"signature":..,"features":[..],"coarse":[..],"swapped":bool,"key":"<hex>","version":"<hex>"}` or
+//!    `{"ok":true,"signature":..,"features":[..],"coarse":[..],"swapped":bool,"explain":{..},"key":"<hex>","version":"<hex>"}` or
 //!    `{"ok":false,"error":..}`.
+//!
+//! `explain` (see [`endgames_core::explain`]) describes the position exactly as given, not the
+//! canonical one, so the page can draw it on the board: the most advanced pawn of each colour
+//! (`sq`, `promo`, `steps`, `reach`, `caught`), the king squares and their distance, and the
+//! opposition parity. Squares are `rank * 8 + file` with a1 = 0. Everything else in the
+//! document is invariant under the symmetries the class key ignores; `explain` is not.
 //!
 //! The same [`analyze_json`] function is unit-tested natively, so the browser and the
 //! offline pipeline share one code path.
 
-use endgames_core::{canonicalize, coarse, features, Error, Pos, FEATURE_VERSION};
+use endgames_core::{canonicalize, coarse, explain, features, Error, Pos, FEATURE_VERSION};
 
 /// Analyse a FEN and return the JSON document described in the crate docs.
 pub fn analyze_json(fen: &str) -> (bool, String) {
@@ -27,14 +33,32 @@ pub fn analyze_json(fen: &str) -> (bool, String) {
             let key: String = c.key.iter().map(|b| format!("{b:02x}")).collect();
             // The colour swap keeps the player to move the same but toggles the side to move.
             let swapped = c.pos.white_to_move != pos.white_to_move;
+            // What the board overlays draw, on the position exactly as the user set it up.
+            let ex = explain(&pos);
+            let pawns = ex
+                .pawns
+                .iter()
+                .map(|p| {
+                    format!(
+                        "{{\"sq\":{},\"black\":{},\"promo\":{},\"steps\":{},\"reach\":{},\"caught\":{}}}",
+                        p.sq, p.black, p.promo, p.steps, p.reach, p.caught
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
             (
                 true,
                 format!(
-                    "{{\"ok\":true,\"signature\":\"{}\",\"features\":[{}],\"coarse\":[{}],\"swapped\":{},\"key\":\"{}\",\"version\":\"{:016x}\"}}",
+                    "{{\"ok\":true,\"signature\":\"{}\",\"features\":[{}],\"coarse\":[{}],\"swapped\":{},\"explain\":{{\"pawns\":[{}],\"kings\":[{},{}],\"king_dist\":{},\"opposition\":{}}},\"key\":\"{}\",\"version\":\"{:016x}\"}}",
                     c.signature,
                     list(&f),
                     list(&coarse(&f)),
                     swapped,
+                    pawns,
+                    ex.kings[0],
+                    ex.kings[1],
+                    ex.king_dist,
+                    ex.opposition,
                     key,
                     FEATURE_VERSION
                 ),
@@ -127,12 +151,38 @@ mod tests {
         assert!(a.contains("\"coarse\":["));
     }
 
+    /// The JSON without the `explain` part, which describes the position as given.
+    fn class_part(json: &str) -> String {
+        let start = json.find("\"explain\":").unwrap();
+        let end = json.find(",\"key\"").unwrap();
+        format!("{}{}", &json[..start], &json[end..])
+    }
+
     #[test]
-    fn symmetric_inputs_give_identical_json() {
+    fn symmetric_inputs_give_identical_class_json() {
         let a = analyze_json("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
         // Same position mirrored a<->h.
         let b = analyze_json("8/2k5/8/8/4K3/8/3P4/8 w - - 0 1");
-        assert_eq!(a, b);
+        assert_eq!(class_part(&a.1), class_part(&b.1));
+        // The overlay facts follow the position as given, so they differ.
+        assert_ne!(a.1, b.1);
+    }
+
+    #[test]
+    fn explains_the_position_as_given() {
+        // White pawn e5, black king h8, white to move: the king is inside the square.
+        let (ok, j) = analyze_json("7k/8/8/4P3/8/8/8/K7 w - - 0 1");
+        assert!(ok);
+        assert!(
+            j.contains("\"explain\":{\"pawns\":[{\"sq\":36,\"black\":false,\"promo\":60,\"steps\":3,\"reach\":3,\"caught\":true}],\"kings\":[0,63],\"king_dist\":7,\"opposition\":false}"),
+            "{j}"
+        );
+        // No pawns: an empty list.
+        let (_, k) = analyze_json("8/8/8/3k4/8/3K4/8/8 w - - 0 1");
+        assert!(
+            k.contains("\"pawns\":[]") && k.contains("\"opposition\":true"),
+            "{k}"
+        );
     }
 
     #[test]

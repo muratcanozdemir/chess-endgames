@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
 import { miniBoardHtml } from "../web/js/mini.js";
-import { describeClass, compareGame, exampleGames, entryMove, gameTitle, pct } from "../web/js/insight.js";
+import {
+  describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
+} from "../web/js/insight.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
@@ -14,7 +16,12 @@ const a = e.analyze("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
 const b = e.analyze("8/2k5/8/8/4K3/8/3P4/8 w - - 0 1"); // a<->h mirror
 assert.equal(a.ok, true);
 assert.equal(a.signature, "KPvK");
-assert.deepEqual(a, b);
+const { explain: ea, ...ca } = a;
+const { explain: eb, ...cb } = b;
+assert.deepEqual(ca, cb); // the class does not depend on the mirror image
+assert.notDeepEqual(ea, eb); // the overlay facts do
+assert.deepEqual(ea.pawns.map((p) => p.sq), [12]); // e2
+assert.deepEqual(eb.pawns.map((p) => p.sq), [11]); // d2
 assert.equal(e.analyze("garbage").ok, false);
 assert.equal(e.analyze("r3k3/8/8/8/8/8/8/4K3 w q - 0 1").ok, false);
 
@@ -101,5 +108,47 @@ assert.deepEqual(exampleGames([...cls].reverse()).map((g) => g.ex.url), ["c", "d
 assert.equal(exampleGames(cls, 2).length, 2);
 assert.equal(entryMove({ entry: 127 }), 64);
 assert.equal(gameTitle({ white: "A", black: "B", event: "Open" }), "A \u2013 B (Open)");
+
+
+// headline: points given away against the tablebase
+const hc = [
+  { tb: 2, games: 40, human: [2, 3, 35] },
+  { tb: 1, games: 10, human: [1, 7, 2] },
+];
+const hl = headline(hc);
+assert.equal(hl.n, 50);
+assert.equal(pct(hl.promised), "90%");
+assert.equal(pct(hl.got), "84%");
+assert.equal(headlineText(hl).big, "\u22126");
+assert.equal(headlineText(hl).tone, "lost");
+// one or two points is noise, not a story
+assert.equal(headlineText({ n: 57, promised: 0.85, got: 0.84, gap: -0.0107 }).tone, "even");
+assert.equal(headlineText({ n: 57, promised: 0.85, got: 0.84, gap: -0.0107 }).big, "\u22121");
+assert.equal(headline([]), null);
+assert.equal(headlineText(headline([{ tb: 1, games: 10, human: [0, 10, 0] }])).tone, "even");
+const gain = headlineText(headline([{ tb: 1, games: 10, human: [0, 4, 6] }]));
+assert.equal(gain.tone, "gained");
+assert.equal(gain.big, "+30"); // promised 0.5, got (4 x 0.5 + 6) / 10 = 0.8
+
+// overlays: geometry comes from the module's explain data
+const caught = e.analyze("7k/8/8/4P3/8/8/8/K7 w - - 0 1").explain; // white pawn e5, black king inside the square
+assert.equal(caught.pawns[0].caught, true);
+const om = overlayModel(caught, false);
+assert.deepEqual([...om.marks.keys()].filter((k) => om.marks.get(k).includes("path")).sort((x, y) => x - y), [44, 52]); // e6, e7; e8 is the promotion square
+assert.ok(om.marks.get(60).includes("promo") && !om.marks.get(60).includes("path"));
+assert.equal([...om.marks.values()].filter((m) => m.includes("zone-caught")).length, 28); // 7 files x 4 ranks
+assert.deepEqual([om.line.x1, om.line.y1, om.line.x2, om.line.y2, om.line.label], [0.5, 7.5, 7.5, 0.5, "7"]);
+const omf = overlayModel(caught, true); // board turned over: the same facts, mirrored on screen
+assert.deepEqual([omf.line.x1, omf.line.y1], [7.5, 0.5]);
+const runs = e.analyze("8/8/8/4P3/7k/8/8/K7 w - - 0 1").explain; // king outside: the pawn runs
+assert.ok([...overlayModel(runs).marks.values()].some((m) => m.includes("zone")));
+assert.ok(![...overlayModel(runs).marks.values()].some((m) => m.includes("zone-caught")));
+const lines = explainLines(caught, false);
+assert.ok(lines[0].includes("e5") && lines[0].includes("e8") && lines[0].includes("inside the shaded square"), lines[0]);
+assert.ok(explainLines(runs, false)[0].includes("the pawn runs"));
+assert.ok(!explainLines(runs, false)[0].includes("other pieces"));
+assert.ok(explainLines(runs, false, true)[0].includes("other pieces on the board can change it"));
+assert.ok(explainLines(e.analyze("8/8/8/3k4/8/3K4/8/8 w - - 0 1").explain, false).join(" ").includes("opposition"));
+assert.ok(explainLines(e.analyze("8/8/8/4P3/7k/8/8/K7 b - - 0 1").explain, true)[0].includes("extra step"));
 
 console.log("wasm smoke ok", a.version, a.signature);
