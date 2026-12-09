@@ -30,6 +30,14 @@
       <div id="result" aria-live="polite"></div>
     </div>
 
+    <section id="browse">
+      <h2>Browse real endgames</h2>
+      <p>Pick a type of endgame to see its most common classes and real games from the last 12
+         months of strong-player play. Load any game on the board to compare it with its class.</p>
+      <div id="sets" class="cards"></div>
+      <div id="classes"></div>
+    </section>
+
     <details>
       <summary>How does this work?</summary>
       <ol>
@@ -64,7 +72,7 @@
     <p><small>Dataset: <span id="dataset">loading…</span> ·
        <a href="book/">Book</a> · <a href="api/endgames_core/">API docs</a> ·
        <a href="https://github.com/muratcanozdemir/chess-endgames">Source</a> (GPL-3.0-or-later).
-       Data derived from Lichess broadcasts, CC BY-SA 4.0.</small></p>
+       Data derived from Lichess broadcasts, CC BY-SA 4.0. Pieces: cburnett (GPL-2.0-or-later).</small></p>
   </main>
   <script type="module" src="js/app.js"></script>
 </body>

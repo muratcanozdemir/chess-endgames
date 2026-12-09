@@ -48,8 +48,8 @@ export function levelledLookup(shard, coarse, min = MIN_GAMES) {
   for (const level of LEVELS) {
     const classes = matchLevel(shard.classes, coarse, level.keys);
     const games = classes.reduce((n, c) => n + c.games, 0);
-    if (games >= min) return { level, games, rows: byTablebase(classes), thin: false };
-    if (games > 0 && (!best || games > best.games)) best = { level, games, rows: byTablebase(classes), thin: true };
+    if (games >= min) return { level, games, classes, rows: byTablebase(classes), thin: false };
+    if (games > 0 && (!best || games > best.games)) best = { level, games, classes, rows: byTablebase(classes), thin: true };
   }
   return best;
 }

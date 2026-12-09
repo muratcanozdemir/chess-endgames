@@ -1,11 +1,10 @@
 // Pure board logic (no DOM). Board = array of 64 entries, index = rank * 8 + file, a1 = 0.
 // Each entry is a FEN piece letter ("P", "n", ...) or null.
 
-// Solid glyphs for both colours; CSS colours them white or black. U+FE0E forces text (not emoji) style.
-const SOLID = { K: "\u265A", Q: "\u265B", R: "\u265C", B: "\u265D", N: "\u265E", P: "\u265F\uFE0E" };
-export const GLYPH = Object.fromEntries(
-  Object.entries(SOLID).flatMap(([k, g]) => [[k, g], [k.toLowerCase(), g]])
-);
+/** Path of the SVG for a FEN piece letter ("K" white king, "n" black knight, ...). */
+export function pieceSrc(piece) {
+  return `pieces/${piece === piece.toUpperCase() ? "w" : "b"}${piece.toUpperCase()}.svg`;
+}
 
 export const PRESETS = [
   { name: "Lucena (rook + pawn)", fen: "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1" },

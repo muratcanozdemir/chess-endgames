@@ -83,6 +83,35 @@ fn human_result(result: &str, stm_white: bool) -> Option<Wdl3> {
     Some(if stm_white { w } else { 2 - w })
 }
 
+/// A real game that entered the endgame in this class.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Example {
+    pub url: String,
+    pub white: String,
+    pub black: String,
+    pub event: String,
+    /// The position where the endgame began (the first one with few enough pieces).
+    pub fen: String,
+    /// How the side to move in `fen` actually scored: 0 loss, 1 draw, 2 win.
+    pub human: Wdl3,
+    /// Plies played before `fen`.
+    pub entry: usize,
+    /// A move played after `fen` carries a `?` or `??` annotation.
+    pub flagged: bool,
+}
+
+/// Examples kept per class.
+pub const MAX_EXAMPLES: usize = 3;
+
+impl Example {
+    /// Sort key (smaller = kept first): games where the player to move scored differently from
+    /// the tablebase come first, then games with a flagged mistake; ties break on URL and FEN so
+    /// the selection does not depend on input order.
+    fn priority(&self, tb: Wdl3) -> (bool, bool, &str, &str) {
+        (self.human == tb, !self.flagged, &self.url, &self.fen)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Class {
     /// Coarse class key (see `endgames_core::coarse`); index 0 is the side to move.
@@ -95,6 +124,8 @@ pub struct Class {
     /// Games in which any move played after entering the endgame is annotated `?` or `??`.
     pub flagged: u32,
     pub example_fen: String,
+    /// Up to [`MAX_EXAMPLES`] real games, most instructive first.
+    pub examples: Vec<Example>,
 }
 
 #[derive(Debug, Default)]
@@ -161,11 +192,28 @@ impl Builder {
                 games: 0,
                 human: [0; 3],
                 flagged: 0,
-                example_fen: fen,
+                example_fen: fen.clone(),
+                examples: Vec::new(),
             });
         class.games += 1;
         class.human[human] += 1;
-        class.flagged += u32::from(game.moves[entry..].iter().any(|m| m.is_error()));
+        let flagged = game.moves[entry..].iter().any(|m| m.is_error());
+        class.flagged += u32::from(flagged);
+        class.examples.push(Example {
+            url: game.url.clone(),
+            white: game.white.clone(),
+            black: game.black.clone(),
+            event: game.event.clone(),
+            fen,
+            human,
+            entry,
+            flagged,
+        });
+        let tb = class.tb;
+        class
+            .examples
+            .sort_by(|a, b| a.priority(tb).cmp(&b.priority(tb)));
+        class.examples.truncate(MAX_EXAMPLES);
         self.stats.kept += 1;
     }
 
@@ -190,12 +238,11 @@ impl Builder {
                 classes: &classes,
             };
             std::fs::write(dir.join(&file), serde_json::to_vec(&shard)?)?;
-            entries.push(ManifestShard {
-                signature: sig.to_string(),
-                file: format!("shards/{file}"),
-                classes: classes.len(),
-                games: classes.iter().map(|c| c.games as u64).sum(),
-            });
+            entries.push(ManifestShard::summarise(
+                sig,
+                format!("shards/{file}"),
+                &classes,
+            ));
         }
         let manifest = Manifest {
             feature_version: format!("{FEATURE_VERSION:016x}"),
@@ -203,6 +250,7 @@ impl Builder {
             result_encoding:
                 "0=loss 1=draw 2=win, side-to-move relative; cursed/blessed count as draw",
             data_license: "CC BY-SA 4.0 (derived from Lichess broadcast games)",
+            format: DATA_FORMAT,
             max_pieces,
             sources,
             shards: entries,
@@ -222,12 +270,60 @@ struct Shard<'a> {
     classes: &'a [&'a Class],
 }
 
+/// Layout version written to the manifest. 2 = coarse classes with example games.
+pub const DATA_FORMAT: u32 = 2;
+
 #[derive(Serialize)]
 struct ManifestShard {
     signature: String,
     file: String,
     classes: usize,
     games: u64,
+    /// Position of the largest class, for a thumbnail.
+    example_fen: String,
+    /// Average score (0 loss, 0.5 draw, 1 win) the tablebase promised the side to move.
+    tb_score: f64,
+    /// Average score the side to move actually got.
+    human_score: f64,
+    /// Games with a `?` or `??` move after the endgame began.
+    flagged: u64,
+}
+
+impl ManifestShard {
+    fn summarise(sig: &str, file: String, classes: &[&Class]) -> Self {
+        let games: u64 = classes.iter().map(|c| c.games as u64).sum();
+        let n = games.max(1) as f64;
+        let tb: f64 = classes
+            .iter()
+            .map(|c| c.games as f64 * c.tb as f64 / 2.0)
+            .sum();
+        let human: f64 = classes
+            .iter()
+            .map(|c| (c.human[1] as f64 * 0.5) + c.human[2] as f64)
+            .sum();
+        let round = |x: f64| (x * 1000.0).round() / 1000.0;
+        // Largest class; ties broken on the key so the output is stable.
+        let biggest = classes
+            .iter()
+            .max_by(|a, b| {
+                a.games
+                    .cmp(&b.games)
+                    .then_with(|| b.coarse.cmp(&a.coarse))
+                    .then_with(|| b.tb.cmp(&a.tb))
+            })
+            .map(|c| c.example_fen.clone())
+            .unwrap_or_default();
+        ManifestShard {
+            signature: sig.to_string(),
+            file,
+            classes: classes.len(),
+            games,
+            example_fen: biggest,
+            tb_score: round(tb / n),
+            human_score: round(human / n),
+            flagged: classes.iter().map(|c| c.flagged as u64).sum(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -237,6 +333,8 @@ struct Manifest<'a> {
     coarse_names: &'a [&'a str],
     result_encoding: &'a str,
     data_license: &'a str,
+    /// Layout version of manifest and shards; the page refuses data it does not know.
+    format: u32,
     /// Positions have at most this many pieces.
     max_pieces: u32,
     sources: &'a [String],
@@ -280,6 +378,7 @@ mod tests {
                 .collect(),
             has_clock: true,
             non_standard: false,
+            ..Default::default()
         }
     }
 
@@ -351,6 +450,76 @@ mod tests {
         let class = b.shards().values().next().unwrap()[0].clone();
         assert_eq!(class.games, 3);
         assert_eq!(class.flagged, 1);
+    }
+
+    #[test]
+    fn keeps_the_most_instructive_examples_regardless_of_input_order() {
+        let opt = Options {
+            max_pieces: 31,
+            min_elo: 0,
+            require_clock: false,
+        };
+        let mk = |url: &str, result: &str, flag: bool| {
+            let mut g = game(result, &NO_CASTLE);
+            g.url = url.to_string();
+            if flag {
+                g.moves.push(crate::pgn::MoveRec {
+                    san: "Kd7".into(),
+                    glyph: "??".into(),
+                    comment: String::new(),
+                });
+            }
+            g
+        };
+        // Tablebase says win (2) for the side to move (Black here); "0-1" is a Black win.
+        let games = [
+            mk("u5", "0-1", false),     // as predicted
+            mk("u4", "0-1", true),      // as predicted, flagged
+            mk("u3", "1/2-1/2", false), // deviant: drew
+            mk("u2", "1-0", false),     // deviant: lost
+            mk("u1", "1/2-1/2", true),  // deviant and flagged
+        ];
+        let run = |order: &[usize]| {
+            let mut b = Builder::default();
+            for &i in order {
+                b.add(&games[i], &Fixed(Some(2)), &opt);
+            }
+            b.shards().values().next().unwrap()[0]
+                .examples
+                .iter()
+                .map(|e| e.url.clone())
+                .collect::<Vec<_>>()
+        };
+        let a = run(&[0, 1, 2, 3, 4]);
+        let b = run(&[4, 3, 2, 1, 0]);
+        assert_eq!(a, b, "selection must not depend on input order");
+        assert_eq!(a.len(), MAX_EXAMPLES);
+        assert_eq!(a, ["u1", "u2", "u3"]); // flagged deviant, then the other deviants by URL
+    }
+
+    #[test]
+    fn manifest_summarises_each_shard() {
+        let opt = Options {
+            max_pieces: 31,
+            min_elo: 0,
+            require_clock: false,
+        };
+        let mut b = Builder::default();
+        // Black to move, tablebase win; Black wins once, draws once -> human score 0.75.
+        b.add(&game("0-1", &NO_CASTLE), &Fixed(Some(2)), &opt);
+        b.add(&game("1/2-1/2", &NO_CASTLE), &Fixed(Some(2)), &opt);
+        let dir =
+            std::env::temp_dir().join(format!("endgames-pipeline-sum-{}", std::process::id()));
+        b.write(&dir, &["t".into()], 31).unwrap();
+        let m: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(m["format"], 2);
+        let sh = &m["shards"][0];
+        assert_eq!(sh["tb_score"], 1.0);
+        assert_eq!(sh["human_score"], 0.75);
+        assert_eq!(sh["games"], 2);
+        assert!(sh["example_fen"].as_str().unwrap().contains(' '));
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

@@ -33,6 +33,11 @@ pub struct Game {
     pub result: String,
     pub moves: Vec<MoveRec>,
     pub has_clock: bool,
+    /// Player names, tournament and game URL, as given in the headers (may be empty).
+    pub white: String,
+    pub black: String,
+    pub event: String,
+    pub url: String,
     /// Custom start position (`[FEN]`) or a variant: replaying from the standard start would be wrong.
     pub non_standard: bool,
 }
@@ -152,6 +157,11 @@ pub fn read_games<R: BufRead>(r: R) -> impl Iterator<Item = Game> {
                         "WhiteElo" => g.white_elo = v.parse().ok(),
                         "BlackElo" => g.black_elo = v.parse().ok(),
                         "Result" => g.result = v.to_string(),
+                        "White" => g.white = v.to_string(),
+                        "Black" => g.black = v.to_string(),
+                        "BroadcastName" => g.event = v.to_string(),
+                        "Event" if g.event.is_empty() => g.event = v.to_string(),
+                        "GameURL" => g.url = v.to_string(),
                         "FEN" => g.non_standard = true,
                         "Variant" if !matches!(v, "Standard" | "From Position") => {
                             g.non_standard = true
@@ -182,6 +192,10 @@ mod tests {
 [Result "1-0"]
 [WhiteElo "2650"]
 [BlackElo "2601"]
+[White "Alpha, A"]
+[Black "Beta, B"]
+[BroadcastName "Test Open 2026"]
+[GameURL "https://lichess.org/broadcast/x/round-1/abc/def"]
 
 1. e4 { [%clk 1:30:00] } e5 2. Nf3 (2. f4 exf4) 2... Nc6 $2 3.Bb5?! Nf6!! 4. O-O?? { hangs a pawn } 1-0
 
@@ -211,6 +225,12 @@ mod tests {
         assert_eq!(a.moves[6].comment, "hangs a pawn");
         assert!(a.moves[6].is_error() && a.moves[3].is_error() && !a.moves[4].is_error());
         assert_eq!(a.white_elo, Some(2650));
+        assert_eq!(
+            (a.white.as_str(), a.black.as_str()),
+            ("Alpha, A", "Beta, B")
+        );
+        assert_eq!(a.event, "Test Open 2026");
+        assert!(a.url.ends_with("/abc/def"));
         assert!(a.has_clock);
         assert_eq!(a.result, "1-0");
         assert_eq!(games[1].moves.len(), 2);
