@@ -20,6 +20,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # How many of the latest Lichess broadcast months the dataset is built from.
+  BROADCAST_MONTHS: 24
   MDBOOK_VERSION: v0.5.4
   MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
 
@@ -73,10 +75,10 @@ jobs:
               raise SystemExit(f"checksum mismatch: {bad[:5]}")
           print("tables verified")
           PY
-      - name: Build dataset from the last 12 broadcast months (positions up to 5 pieces)
+      - name: Build dataset from the latest broadcast months (positions up to 5 pieces)
         run: |
-          curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -12 > months.txt
-          test "$(wc -l < months.txt)" -eq 12
+          curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$BROADCAST_MONTHS" > months.txt
+          test "$(wc -l < months.txt)" -eq "$BROADCAST_MONTHS"
           first=$(tail -1 months.txt | sed 's#.*broadcast_##; s#\.pgn\.zst##')
           last=$(head -1 months.txt | sed 's#.*broadcast_##; s#\.pgn\.zst##')
           echo "building from $first to $last"

@@ -3,7 +3,7 @@
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | push, pull request | `cargo fmt --check`, `clippy -D warnings`, tests, WASM build and Node smoke test |
-| `pages.yml` | push to `main`, pull request, monthly, manual | builds WASM, rustdoc, this book **and the dataset** (last 12 broadcast months, up to 5 pieces); deploys to GitHub Pages (pull requests build but never deploy) |
+| `pages.yml` | push to `main`, pull request, monthly, manual | builds WASM, rustdoc, this book **and the dataset** (latest 24 broadcast months, up to 5 pieces); deploys to GitHub Pages (pull requests build but never deploy) |
 | `release-please.yml` | push to `main` | opens/updates a release PR from Conventional Commits; on merge tags the release, publishes `endgames-core` and `endgames-pipeline` to crates.io, attaches the pipeline binary |
 
 The deployed site has three parts:

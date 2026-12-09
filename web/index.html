@@ -33,7 +33,7 @@
 
     <section id="browse">
       <h2>Browse real endgames</h2>
-      <p>Pick a type of endgame to see its most common classes and real games from the last 12
+      <p>Pick a type of endgame to see its most common classes and real games from recent
          months of strong-player play. Load any game on the board to compare it with its class.</p>
       <div id="named"></div>
       <div id="sets" class="cards"></div>
@@ -49,8 +49,8 @@
           square. These are banded into a short <i>class key</i>. Piece set + class key = a
           <i>position class</i>. This runs in your browser as WebAssembly (Rust), the same code that
           built the data.</li>
-        <li><b>The dataset was built offline.</b> For every game by strong players in the last 12
-          months of Lichess broadcasts, we took the <i>first position with 5 pieces or fewer</i>,
+        <li><b>The dataset was built offline.</b> For every game by strong players in recent
+          months of Lichess broadcasts (the footer says which), we took the <i>first position with 5 pieces or fewer</i>,
           looked up the exact result in the Syzygy tablebase, and filed the game under its class
           together with how the player to move actually scored.</li>
         <li><b>The page shows that table for your class</b>: per tablebase verdict (loss, draw,

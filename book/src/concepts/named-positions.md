@@ -25,8 +25,8 @@ endgame began, and the first time a game reaches a named position it probes the 
 and records what really happened. The manifest then states how often the tablebase gives the
 textbook result (`tb_agreement`). A wrong detector shows up as a low number, so the figure is
 published next to the statistics instead of being taken on trust. On the data this was built from
-(12 months of broadcasts) the agreement was 98% for Lucena (103 games), 100% for Philidor
-(403 games) and 100% for Vančura (12 games).
+(24 months of broadcasts) the agreement was 97% for Lucena (177 games), 99.7% for Philidor
+(737 games) and 100% for Vančura (21 games).
 
 Positions that do not directly follow a capture or a pawn move cannot always be answered from WDL
 tables alone. The tables report such cases as ambiguous, and the pipeline skips them instead of
