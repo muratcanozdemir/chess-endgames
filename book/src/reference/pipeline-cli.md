@@ -7,7 +7,7 @@ endgames-pipeline [OPTIONS] --tb <TB>
 | Option | Default | Description |
 |---|---|---|
 | `--pgn <FILE\|->` | `-` | PGN input; `-` is stdin (pipe `zstdcat file.pgn.zst`). |
-| `--tb <DIR>` | required | Directory with Syzygy `.rtbw` files. |
+| `--tb <DIR>` | required | Directory with Syzygy `.rtbw` files. Repeat for several directories (`--tb ~/tb/3-4-5-wdl --tb ~/tb/6-wdl`). |
 | `--out <DIR>` | `data` | Output directory (`manifest.json`, `shards/`). |
 | `--max-pieces <N>` | 6 | Take the first position with at most N pieces. |
 | `--min-elo <N>` | 0 | Both players must be rated at least N. |
