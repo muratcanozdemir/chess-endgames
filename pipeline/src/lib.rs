@@ -238,9 +238,18 @@ pub struct Stats {
     pub non_standard: u64,
     pub no_tablebase: u64,
     pub kept: u64,
+    /// Extra class entries from games that played on into fewer pieces (see `file_smaller`).
+    pub smaller: u64,
 }
 
 type Key = (String, usize, Coarse);
+
+/// Why a position could not be filed.
+enum Skip {
+    NoResult,
+    Unsupported,
+    NoTablebase,
+}
 
 /// A real game that reached a named position. `tb` is the tablebase result for the side to move
 /// in `fen` (like [`Example::human`]).
@@ -282,6 +291,47 @@ pub struct LibraryGame {
     /// Why the game is in the library (empty if the source gave no note).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// The same game again, from a later position with fewer pieces than its first library entry.
+    /// Such an entry is used to find games for smaller piece sets and is not listed on its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub later: bool,
+}
+
+/// The library record for the position after `ply` plies of `game`.
+fn library_entry(
+    game: &Game,
+    pos: &Chess,
+    ply: usize,
+    oracle: &dyn Oracle,
+    later: bool,
+) -> Result<LibraryGame, String> {
+    let human = human_result(&game.result, pos.turn() == shakmaty::Color::White)
+        .ok_or("no result (1-0, 0-1 or 1/2-1/2)")?;
+    let fen = Fen::from_position(pos, EnPassantMode::Legal).to_string();
+    let canon = canonicalize_fen(&fen)
+        .map_err(|_| "castling rights remain in the endgame position".to_string())?;
+    let tb = oracle
+        .wdl(pos)
+        .ok_or("the tablebase has no result for the position")?;
+    Ok(LibraryGame {
+        example: Example {
+            url: game.url.clone(),
+            white: game.white.clone(),
+            black: game.black.clone(),
+            event: game.event.clone(),
+            fen,
+            human,
+            entry: ply,
+            flagged: game.moves[ply..].iter().any(|m| m.is_error()),
+            moves: continuation(game, ply),
+        },
+        signature: canon.signature.clone(),
+        coarse: coarse(&features(&canon)),
+        tb,
+        date: game.date.clone(),
+        note: game.note.clone(),
+        later,
+    })
 }
 
 #[derive(Default)]
@@ -310,21 +360,32 @@ impl Builder {
             return;
         };
         let entry_pos = pos.clone();
+        match self.file(game, &pos, entry, oracle) {
+            Ok(()) => {}
+            Err(Skip::NoResult) => return self.stats.no_result += 1,
+            Err(Skip::Unsupported) => return self.stats.unsupported += 1,
+            Err(Skip::NoTablebase) => return self.stats.no_tablebase += 1,
+        }
+        self.file_smaller(game, &entry_pos, entry, oracle);
+        self.scan_patterns(game, &entry_pos, entry, oracle);
+        self.stats.kept += 1;
+    }
+
+    /// File the position after `ply` plies in its class, with how the game ended and the rest of
+    /// the game as an example.
+    fn file(
+        &mut self,
+        game: &Game,
+        pos: &Chess,
+        ply: usize,
+        oracle: &dyn Oracle,
+    ) -> Result<(), Skip> {
         let stm_white = pos.turn() == shakmaty::Color::White;
-        let Some(human) = human_result(&game.result, stm_white) else {
-            self.stats.no_result += 1;
-            return;
-        };
-        let fen = Fen::from_position(&pos, EnPassantMode::Legal).to_string();
+        let human = human_result(&game.result, stm_white).ok_or(Skip::NoResult)?;
+        let fen = Fen::from_position(pos, EnPassantMode::Legal).to_string();
         // The core requires no castling rights; shakmaty prints them if still present.
-        let Ok(canon) = canonicalize_fen(&fen) else {
-            self.stats.unsupported += 1;
-            return;
-        };
-        let Some(tb) = oracle.wdl(&pos) else {
-            self.stats.no_tablebase += 1;
-            return;
-        };
+        let canon = canonicalize_fen(&fen).map_err(|_| Skip::Unsupported)?;
+        let tb = oracle.wdl(pos).ok_or(Skip::NoTablebase)?;
         // Colour swap keeps the side-to-move player the same, so stm-relative results
         // for both the human result and the tablebase need no adjustment.
         let f = coarse(&features(&canon));
@@ -342,7 +403,7 @@ impl Builder {
             });
         class.games += 1;
         class.human[human] += 1;
-        let flagged = game.moves[entry..].iter().any(|m| m.is_error());
+        let flagged = game.moves[ply..].iter().any(|m| m.is_error());
         class.flagged += u32::from(flagged);
         let example = Example {
             url: game.url.clone(),
@@ -351,18 +412,39 @@ impl Builder {
             event: game.event.clone(),
             fen,
             human,
-            entry,
+            entry: ply,
             flagged,
-            moves: continuation(game, entry),
+            moves: continuation(game, ply),
         };
-        class.examples.push(example.clone());
+        class.examples.push(example);
         let tb = class.tb;
         class
             .examples
             .sort_by(|a, b| a.priority(tb).cmp(&b.priority(tb)));
         class.examples.truncate(MAX_EXAMPLES);
-        self.scan_patterns(game, &entry_pos, entry, oracle);
-        self.stats.kept += 1;
+        Ok(())
+    }
+
+    /// A game that is at its entry position with, say, five pieces usually plays on into four
+    /// and three. File it again at the first position with each smaller piece count (three at
+    /// the least), so that a king and pawn ending, a bishop ending or a rook against a pawn has
+    /// real games too. Only a capture lowers the count, so the tablebase probe is exact.
+    fn file_smaller(&mut self, game: &Game, entry_pos: &Chess, entry: usize, oracle: &dyn Oracle) {
+        let mut pos = entry_pos.clone();
+        let mut least = pos.board().occupied().count();
+        for (i, m) in game.moves.iter().enumerate().skip(entry) {
+            let Some(mv) = m.san.parse::<San>().ok().and_then(|s| s.to_move(&pos).ok()) else {
+                break;
+            };
+            pos.play_unchecked(mv);
+            let n = pos.board().occupied().count();
+            if n < least {
+                least = n;
+                if n >= 3 && self.file(game, &pos, i + 1, oracle).is_ok() {
+                    self.stats.smaller += 1;
+                }
+            }
+        }
     }
 
     /// Add a curated historic game to the library. Unlike [`Builder::add`] this changes no class
@@ -399,35 +481,10 @@ impl Builder {
         let (pos, entry) = first_endgame(game, max_pieces).ok_or_else(|| {
             format!("the game never gets down to {max_pieces} pieces (fewest: {least})")
         })?;
-        let human = human_result(&game.result, pos.turn() == shakmaty::Color::White)
-            .ok_or("no result (1-0, 0-1 or 1/2-1/2)")?;
-        let fen = Fen::from_position(&pos, EnPassantMode::Legal).to_string();
-        let canon = canonicalize_fen(&fen)
-            .map_err(|_| "castling rights remain in the endgame position".to_string())?;
-        let tb = oracle
-            .wdl(&pos)
-            .ok_or("the tablebase has no result for the position")?;
-        let flagged = game.moves[entry..].iter().any(|m| m.is_error());
-        let entry_game = LibraryGame {
-            example: Example {
-                url: game.url.clone(),
-                white: game.white.clone(),
-                black: game.black.clone(),
-                event: game.event.clone(),
-                fen,
-                human,
-                entry,
-                flagged,
-                moves: continuation(game, entry),
-            },
-            signature: canon.signature.clone(),
-            coarse: coarse(&features(&canon)),
-            tb,
-            date: game.date.clone(),
-            note: game.note.clone(),
-        };
+        let entry_game = library_entry(game, &pos, entry, oracle, false)?;
         let same = |g: &LibraryGame| {
-            g.example.white == entry_game.example.white
+            !g.later
+                && g.example.white == entry_game.example.white
                 && g.example.black == entry_game.example.black
                 && g.date == entry_game.date
                 && g.example.fen == entry_game.example.fen
@@ -436,6 +493,25 @@ impl Builder {
             return Err("already in the library (same players, date and position)".into());
         }
         self.library.push(entry_game);
+        // Like `file_smaller`: the same game again at each smaller piece count, so the page can
+        // offer it for a king and pawn ending too. These are marked `later` and not listed.
+        let mut at = pos.clone();
+        let mut least = at.board().occupied().count();
+        for (i, m) in game.moves.iter().enumerate().skip(entry) {
+            let Some(mv) = m.san.parse::<San>().ok().and_then(|s| s.to_move(&at).ok()) else {
+                break;
+            };
+            at.play_unchecked(mv);
+            let n = at.board().occupied().count();
+            if n < least {
+                least = n;
+                if n >= 3 {
+                    if let Ok(g) = library_entry(game, &at, i + 1, oracle, true) {
+                        self.library.push(g);
+                    }
+                }
+            }
+        }
         self.library.sort_by(|a, b| {
             (&a.date, &a.example.url, &a.example.fen).cmp(&(
                 &b.date,
@@ -446,9 +522,15 @@ impl Builder {
         Ok(())
     }
 
-    /// The games added with [`Builder::add_library`], oldest first.
+    /// The games added with [`Builder::add_library`], oldest first, including the extra entries
+    /// for smaller piece counts (see [`LibraryGame::later`]).
     pub fn library(&self) -> &[LibraryGame] {
         &self.library
+    }
+
+    /// How many games the library holds (each counted once).
+    pub fn library_games(&self) -> usize {
+        self.library.iter().filter(|g| !g.later).count()
     }
 
     /// Replay the endgame and count the game under each named position it reaches, once per
@@ -553,10 +635,11 @@ impl Builder {
             format: DATA_FORMAT,
             max_pieces,
             sources,
+            distinct_games: self.stats.kept,
             shards: entries,
             library: (!self.library.is_empty()).then(|| ManifestLibrary {
                 file: "library.json".into(),
-                games: self.library.len(),
+                games: self.library_games(),
             }),
             patterns: Pattern::ALL
                 .iter()
@@ -662,6 +745,9 @@ struct Manifest<'a> {
     /// Positions have at most this many pieces.
     max_pieces: u32,
     sources: &'a [String],
+    /// Games behind the data, each counted once. A game that plays on into fewer pieces is also
+    /// filed under those smaller piece sets, so the shards' `games` add up to more than this.
+    distinct_games: u64,
     shards: Vec<ManifestShard>,
     /// Named positions (Lucena, Philidor, Vančura): how often the tablebase agrees with the
     /// textbook verdict, and how players fared. Optional for readers: older data has none.
@@ -784,6 +870,16 @@ mod tests {
         // No class statistics were touched.
         assert!(b.shards().is_empty());
         assert_eq!(b.stats.games, 0);
+        // A game that plays on into fewer pieces is also kept at those, but listed once.
+        let mut longer = NO_CASTLE.to_vec();
+        longer.extend(["Nxe4", "Nxf7"]);
+        let mut gl = game("1/2-1/2", &longer);
+        gl.white = "A".into();
+        gl.black = "B".into();
+        let mut lib = Builder::default();
+        lib.add_library(&gl, &Fixed(Some(1)), 31).unwrap();
+        assert_eq!((lib.library().len(), lib.library_games()), (3, 1));
+        assert_eq!(lib.library().iter().filter(|g| g.later).count(), 2);
         // The same game again is refused, with a reason.
         assert!(b
             .add_library(&g, &Fixed(Some(1)), 31)
@@ -799,6 +895,42 @@ mod tests {
             .unwrap_err()
             .contains("result"));
         assert!(b.add_library(&g, &Fixed(None), 31).is_err());
+    }
+
+    #[test]
+    fn a_game_is_filed_again_at_each_smaller_piece_count() {
+        // After 9 plies there are 31 pieces (the entry); the next three captures leave 30, 29, 28.
+        let mut moves = NO_CASTLE.to_vec();
+        moves.extend(["Nxe4", "Nxf7", "Kxf7"]);
+        let g = game("1/2-1/2", &moves);
+        let mut b = Builder::default();
+        let opt = Options {
+            max_pieces: 31,
+            min_elo: 0,
+            require_clock: false,
+        };
+        b.add(&g, &Fixed(Some(1)), &opt);
+        // One game, but a class for each of 31, 30, 29 and 28 pieces.
+        assert_eq!(b.stats.kept, 1);
+        assert_eq!(b.stats.smaller, 3);
+        let counts: Vec<usize> = b
+            .shards()
+            .keys()
+            .map(|sig| sig.chars().filter(|c| c.is_ascii_uppercase()).count())
+            .collect();
+        assert_eq!(counts.len(), 4);
+        // The example of each class starts where that class begins.
+        let mut entries: Vec<usize> = b
+            .shards()
+            .values()
+            .flat_map(|cs| cs.iter().flat_map(|c| c.examples.iter().map(|e| e.entry)))
+            .collect();
+        entries.sort();
+        assert_eq!(entries, vec![9, 10, 11, 12]);
+        // A game that has no smaller count adds nothing extra.
+        let mut c = Builder::default();
+        c.add(&game("1/2-1/2", &NO_CASTLE), &Fixed(Some(1)), &opt);
+        assert_eq!((c.stats.kept, c.stats.smaller), (1, 0));
     }
 
     #[test]

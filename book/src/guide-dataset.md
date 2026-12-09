@@ -8,7 +8,8 @@ publishes a new month; see [CI/CD](ci-cd.md)), so nothing generated is committed
 1. download the 3-4-5 piece Syzygy WDL tables (about 380 MB, cached by `actions/cache`) and
    verify their MD5 sums against the published list;
 2. take the 24 newest `lichess_db_broadcast_*.pgn.zst` files from `https://database.lichess.org/broadcast/list.txt` (about 430 MB);
-3. stream them through `endgames-pipeline --max-pieces 5` into `_site/data/` (about 25 s, 7.6 MB of output, 2.1 MB gzipped);
+3. stream them through `endgames-pipeline --max-pieces 5 --library historic/worldchamp.pgn` into
+   `_site/data/` (about 25 s, 14 MB of output, 4.1 MB gzipped);
 4. publish `_site/` to GitHub Pages.
 
 ## Running it locally
@@ -19,7 +20,7 @@ mkdir -p tablebases && cd tablebases
 cd ..
 cat lichess_db_broadcast_*.pgn.zst | zstdcat | \
   cargo run --release -p endgames-pipeline -- \
-    --tb tablebases --max-pieces 5 --out data \
+    --tb tablebases --max-pieces 5 --out data --library historic/worldchamp.pgn \
     --source "Lichess broadcasts 2024-12 to 2026-11 (CC BY-SA 4.0)"
 ```
 

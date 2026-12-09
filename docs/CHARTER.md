@@ -13,6 +13,13 @@ GitHub Pages site (Rust core compiled to WASM).
 - Position: first position with <= 5 pieces (decision 2026-12-09: the 6-piece tables are
   68 GiB and do not fit on CI runners). The 3-4-5 WDL tables (~380 MB) are downloaded and
   verified inside the workflow, so the whole dataset builds in CI and nothing is committed.
+- Smaller piece sets (decision 2026-12-09, after the example positions for king and pawn,
+  bishop and knight and rook against pawn endings showed no games): a game is also filed at the
+  first position with each smaller number of pieces (down to three) it reaches. Only a capture
+  lowers the count, so the tablebase probe stays exact. This is measured, not assumed: the same
+  51,103 games gave 42,731 extra entries, 106 -> 141 piece sets, 3.1 -> 4.1 MB gzipped, the
+  largest shard unchanged. A game can therefore appear in up to three classes, one per piece
+  count, never twice in the same piece set; `distinct_games` in the manifest counts it once.
 - Cursed wins / blessed losses map to draws.
 - Castling-rights positions are excluded; en passant is ignored.
 - Classes are keyed by (piece set, tablebase result, coarse key incl. side to move); lookup
