@@ -160,3 +160,9 @@ h3{font-size:1rem;margin:1.1rem 0 .3rem;color:#333}
 .plist .no{color:#777;min-width:1.6rem;text-align:right}
 .rules{margin:.3rem 0 0;padding-left:1.1rem;font-size:.88rem;color:#444}
 .rules li{margin:.25rem 0}
+.oppbar{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.2rem 0 .4rem;font-size:.92rem}
+.oppbar select{max-width:100%}
+#oppstatus:empty{display:none}
+.pstatus.thinking{color:#1b4f72}
+.pstatus.thinking::after{content:"";display:inline-block;width:.7em;height:.7em;margin-left:.5em;border:2px solid #1b4f72;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-.05em}
+@keyframes spin{to{transform:rotate(360deg)}}

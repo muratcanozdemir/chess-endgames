@@ -35,6 +35,17 @@
         <div id="palette" class="palette" aria-label="Pieces"></div>
         <div id="playbar" class="playbar" hidden>
           <p id="pstatus" class="pstatus" role="status"></p>
+          <div class="oppbar">
+            <label>Opponent
+              <select id="opp">
+                <option value="">None: you play both sides</option>
+                <option value="b">Stockfish plays Black</option>
+                <option value="w">Stockfish plays White</option>
+              </select>
+            </label>
+            <label>Level <select id="level" aria-label="Stockfish level"></select></label>
+          </div>
+          <p id="oppstatus" class="hint" role="status"></p>
           <div id="promo" class="promo" hidden></div>
           <div class="pbtns">
             <button type="button" id="undo">Undo</button>
@@ -49,7 +60,8 @@
               <li>A king in check must get out of it. No way out is checkmate; no legal move without check is stalemate, a draw.</li>
               <li>A pawn that reaches the last rank becomes a queen, rook, bishop or knight of your choice. A pawn can take another pawn that has just moved two squares, as if it had moved one (en passant).</li>
               <li>Draws: neither side can checkmate; 50 moves without a capture or a pawn move; the same position three times.</li>
-              <li>There is no castling, and you play both sides. The numbers on the right follow every move.</li>
+              <li>There is no castling. Unless you pick an opponent you play both sides. The numbers on the right follow every move.</li>
+              <li>The opponent is Stockfish, running in your browser (WebAssembly, the lite build); the level sets how strongly and how long it thinks.</li>
             </ul>
           </details>
         </div>
@@ -100,7 +112,8 @@
     <p><small>Dataset: <span id="dataset">loading…</span> ·
        <a href="book/">Book</a> · <a href="api/endgames_core/">API docs</a> ·
        <a href="https://github.com/muratcanozdemir/chess-endgames">Source</a> (GPL-3.0-or-later).
-       Data derived from Lichess broadcasts, CC BY-SA 4.0. Pieces: cburnett (GPL-2.0-or-later).</small></p>
+       Data derived from Lichess broadcasts, CC BY-SA 4.0. Pieces: cburnett (GPL-2.0-or-later).
+       Opponent: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js</a> 19 (GPL-3.0).</small></p>
   </main>
   <script type="module" src="js/app.js"></script>
 </body>

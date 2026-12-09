@@ -29,3 +29,5 @@ jobs:
         run: cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown
       - name: WASM smoke test
         run: node tests/wasm_smoke.mjs
+      - name: Vendored Stockfish matches its checksums
+        run: cd web/vendor/stockfish && sha256sum -c SHA256SUMS

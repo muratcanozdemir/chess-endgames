@@ -4,7 +4,8 @@ import {
   PRESETS, emptyBoard, boardFromFen, fenFromBoard, canPlace, place, move, problem, squareName, describe, pieceSrc,
 } from "./board.js";
 import { miniBoardHtml } from "./mini.js";
-import { newGame, current, movesFrom, play, undo, outcome, notation } from "./play.js";
+import { newGame, current, movesFrom, play, undo, outcome, notation, sideToMove, positionCommand, moveFromUci } from "./play.js";
+import { Opponent, LEVELS, usableMove } from "./opponent.js";
 import {
   VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
   headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml,
@@ -31,7 +32,12 @@ const state = {
   sel: null, // square of the piece about to move
   last: null, // {from, to} of the last move played
   promo: null, // promotion choices waiting for a pick
+  opp: "", // the side Stockfish plays: "w", "b", or "" for none
+  level: "club", // id of the Stockfish level
 };
+let opponent = null; // the Stockfish worker, started when first needed
+let thinking = false; // Stockfish is choosing a move
+let engineSeq = 0; // changes whenever a search should be forgotten
 let classifySeq = 0;
 let engine, manifest, timer;
 const shards = new Map();
@@ -501,6 +507,7 @@ function loadFen(fen, keepGame = false) {
     }
     changed();
     renderPlaybar();
+    if (state.mode === "play") maybeEngineMove();
   } catch (err) {
     setStatus(`<p class="err">Could not read that FEN: ${esc(err.message)}</p>`);
   }
@@ -510,6 +517,7 @@ function loadFen(fen, keepGame = false) {
 
 /** Begin a game from the position on the board; false (and a message) when the rules reject it. */
 function startPlay() {
+  stopEngine();
   const g = newGame(engine, fenFromBoard(state.board, state.stm));
   if (g.error) {
     showModeError(`This position cannot be played: ${g.error}.`);
@@ -540,6 +548,7 @@ function setMode(mode) {
     state.last = null;
     state.promo = null;
   }
+  if (mode === "setup") stopEngine();
   state.mode = mode;
   state.picked = null;
   document.body.classList.toggle("play", mode === "play");
@@ -551,6 +560,7 @@ function setMode(mode) {
   renderBoard();
   renderPlaybar();
   classify();
+  maybeEngineMove();
 }
 
 /** Put the position of the game on the board, after a move or a take-back. */
@@ -566,6 +576,7 @@ function syncFromPlay() {
   state.promo = null;
   changed();
   renderPlaybar();
+  maybeEngineMove();
 }
 
 function doMove(m) {
@@ -575,7 +586,7 @@ function doMove(m) {
 
 function playClick(idx) {
   const g = state.play;
-  if (!g || outcome(g).over) return;
+  if (!g || outcome(g).over || thinking || engineToMove()) return;
   if (state.sel !== null) {
     const choices = movesFrom(g, state.sel).filter((m) => m.to === idx);
     if (choices.length === 1) return doMove(choices[0]);
@@ -596,8 +607,8 @@ function renderPlaybar() {
   if (state.mode !== "play" || !g) return;
   const o = outcome(g);
   const el = $("pstatus");
-  el.textContent = o.text;
-  el.className = `pstatus${o.over ? " over" : current(g).check ? " check" : ""}`;
+  el.textContent = thinking ? "Stockfish is thinking\u2026" : o.text;
+  el.className = `pstatus${o.over ? " over" : current(g).check ? " check" : ""}${thinking ? " thinking" : ""}`;
   $("undo").disabled = !g.moves.length;
   $("restart").disabled = !g.moves.length;
   $("plist").innerHTML = notation(g)
@@ -619,10 +630,15 @@ function renderPlaybar() {
 $("mode-setup").addEventListener("click", () => state.mode !== "setup" && setMode("setup"));
 $("mode-play").addEventListener("click", () => state.mode !== "play" && setMode("play"));
 $("undo").addEventListener("click", () => {
-  state.play = undo(state.play);
+  stopEngine();
+  let g = undo(state.play);
+  // Against Stockfish a take-back returns to the human's turn: its reply goes too.
+  while (state.opp && g.moves.length && sideToMove(g) === state.opp) g = undo(g);
+  state.play = g;
   syncFromPlay();
 });
 $("restart").addEventListener("click", () => {
+  stopEngine();
   state.play = newGame(engine, state.play.positions[0].fen);
   syncFromPlay();
 });
@@ -630,6 +646,81 @@ $("editfrom").addEventListener("click", () => setMode("setup"));
 $("promo").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-promo]");
   if (b && state.promo) doMove(state.promo[Number(b.dataset.promo)]);
+});
+
+// ---------- the computer opponent ----------
+
+const engineToMove = () =>
+  state.mode === "play" && !!state.opp && !!state.play && !outcome(state.play).over && sideToMove(state.play) === state.opp;
+
+/** Forget any search in progress (its answer, if it comes, is dropped). */
+function stopEngine() {
+  engineSeq++;
+  thinking = false;
+  opponent?.cancel();
+}
+
+const levelOf = () => LEVELS.find((l) => l.id === state.level) ?? LEVELS[2];
+
+/** If it is Stockfish's turn, start it if needed, ask for a move and play it. */
+async function maybeEngineMove() {
+  if (!engineToMove()) return;
+  const seq = ++engineSeq;
+  thinking = true;
+  renderPlaybar();
+  try {
+    if (!opponent) {
+      opponent = new Opponent();
+      $("oppstatus").textContent = "Loading Stockfish\u2026";
+      await opponent.start();
+      await opponent.setLevel(levelOf());
+      $("oppstatus").textContent = "";
+    }
+  } catch (err) {
+    opponent?.stop();
+    opponent = null;
+    state.opp = "";
+    $("opp").value = "";
+    thinking = false;
+    $("oppstatus").textContent = "";
+    showModeError(`Stockfish could not be started: ${err.message}. You can still play both sides.`);
+    return renderPlaybar();
+  }
+  if (seq !== engineSeq) return; // the position changed while the engine was loading
+  const answer = usableMove(await opponent.bestMove(positionCommand(state.play), levelOf().movetime));
+  if (seq !== engineSeq) return; // taken back, restarted or switched off meanwhile
+  thinking = false;
+  const m = answer && moveFromUci(state.play, answer);
+  if (!m) {
+    if (answer) showModeError(`Stockfish answered ${answer}, which the rules do not allow.`);
+    return renderPlaybar();
+  }
+  doMove(m);
+}
+
+$("level").innerHTML = LEVELS.map((l) => `<option value="${l.id}"${l.id === state.level ? " selected" : ""}>${esc(l.label)}</option>`).join("");
+$("opp").addEventListener("change", (e) => {
+  state.opp = e.target.value;
+  if (state.opp) {
+    state.flipped = state.opp === "w"; // the human sits at the bottom
+    renderBoard();
+  }
+  stopEngine();
+  renderPlaybar();
+  maybeEngineMove();
+});
+$("level").addEventListener("change", async (e) => {
+  state.level = e.target.value;
+  stopEngine();
+  if (opponent) {
+    try {
+      await opponent.setLevel(levelOf());
+    } catch (err) {
+      showModeError(`Could not change the level: ${err.message}.`);
+    }
+  }
+  renderPlaybar();
+  maybeEngineMove();
 });
 
 // ---------- start ----------
