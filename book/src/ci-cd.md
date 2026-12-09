@@ -47,10 +47,13 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 changelogs for the three crates (`endgames-wasm` is `publish = false`). Merging it creates the
 tags and GitHub release.
 
-Publishing needs, once:
+Publishing uses crates.io [trusted publishing](https://crates.io/docs/trusted-publishing): the
+publish job trades GitHub's OIDC token for a short-lived crates.io token, so no API token is
+stored. It needs, once:
 
-1. a crates.io API token with the `publish-new` and `publish-update` scopes, stored as the
-   repository secret `CARGO_REGISTRY_TOKEN`;
+1. on crates.io, for each published crate (`endgames-core`, `endgames-pipeline`), under
+   *Settings → Trusted Publishing*, a GitHub publisher with owner `muratcanozdemir`, repository
+   `chess-endgames`, workflow `release-please.yml` and environment `crates-io`;
 2. a `crates-io` environment (*Settings → Environments*), ideally with required reviewers,
    because a published version can be yanked but never deleted;
 3. *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*.
