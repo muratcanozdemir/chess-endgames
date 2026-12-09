@@ -156,10 +156,15 @@ assert.deepEqual(e.analyze("1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1").patterns, [{ na
 assert.deepEqual(e.analyze("2r5/R7/8/8/8/8/1p6/1k1K4 b - - 0 1").patterns, [{ name: "lucena", attacker_black: true }]);
 assert.deepEqual(e.analyze("4k3/7R/1r6/5K2/4P3/8/8/8 b - - 0 1").patterns.map((p) => p.name), ["philidor"]);
 assert.deepEqual(e.analyze("R7/6k1/P4r2/8/2K5/8/8/8 w - - 0 1").patterns.map((p) => p.name), ["vancura"]);
-assert.deepEqual(e.analyze("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1").patterns, []);
-for (const n of ["lucena", "philidor", "vancura"]) {
+assert.deepEqual(e.analyze("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1").patterns.map((p) => p.name), ["key-squares"]);
+assert.deepEqual(e.analyze("8/5k2/8/8/3K4/8/4PP2/8 w - - 0 1").patterns, []);
+for (const n of ["lucena", "philidor", "vancura", "key-squares", "runaway-pawn", "rook-pawn-corner", "wrong-bishop"]) {
   assert.ok(PATTERN_INFO[n].title && PATTERN_INFO[n].textbook && PATTERN_INFO[n].idea.length > 40, n);
 }
+assert.deepEqual(e.analyze("8/8/4K3/8/4P3/8/8/k7 w - - 0 1").patterns, [{ name: "key-squares", attacker_black: false }]);
+assert.deepEqual(e.analyze("k7/4B3/PK6/8/8/8/8/8 w - - 0 1").patterns, [{ name: "wrong-bishop", attacker_black: false }]);
+assert.deepEqual(e.analyze("k7/8/8/P7/8/8/8/K7 w - - 0 1").patterns, [{ name: "rook-pawn-corner", attacker_black: false }]);
+assert.deepEqual(e.analyze("8/8/8/8/4P3/8/8/k6K w - - 0 1").patterns, [{ name: "runaway-pawn", attacker_black: false }]);
 assert.equal(patternStat([{ name: "lucena", games: 0 }], "lucena"), null);
 assert.equal(patternStat(undefined, "lucena"), null); // older data has no patterns
 assert.equal(patternStat([{ name: "lucena", games: 5 }], "lucena").games, 5);
