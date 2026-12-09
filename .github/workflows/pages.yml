@@ -3,15 +3,12 @@ name: Pages
 on:
   push:
     branches: [main]
-  # Pull requests run the whole build (dataset included) but never deploy.
+  # Pull requests run the whole build but never deploy.
   pull_request:
-  schedule:
-    # Lichess publishes broadcast games monthly; rebuild the dataset from the latest month.
-    - cron: "0 6 3 * *"
   workflow_dispatch:
     inputs:
       rebuild:
-        description: "Ignore the caches and any earlier build: rebuild the dataset and the site"
+        description: "Ignore any earlier build: rebuild the site"
         type: boolean
         default: false
 
@@ -23,19 +20,15 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # How many of the latest Lichess broadcast months the dataset is built from.
-  BROADCAST_MONTHS: 24
   MDBOOK_VERSION: v0.5.4
   MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
 
 jobs:
-  # Decides what has to be built. Two things are reused:
-  #  * the dataset (the slow part) is kept for a week as an artifact, and only rebuilt earlier
-  #    when the pipeline or core code changes, or Lichess publishes a new month. Artifacts, not
-  #    caches, because a cache written by a pull request cannot be read from main;
-  #  * the finished site: every build uploads it as an artifact named after the hash of the
-  #    source tree. A run on main whose tree is identical to one a pull request already built
-  #    (the usual case after a merge) deploys that artifact instead of building again.
+  # Decides whether the site has to be built. Every build uploads it as an artifact named after the
+  # hash of the source tree; a run on main whose tree is identical to one a pull request already
+  # built (the usual case after a merge) deploys that artifact instead of building again. The
+  # dataset is not built here: its 6-piece tables (68 GiB) do not fit on a runner. DATASET pins
+  # the release asset made by scripts/build-dataset.sh, so a new dataset is a new tree.
   plan:
     runs-on: ubuntu-latest
     permissions:
@@ -43,9 +36,7 @@ jobs:
       actions: read
     outputs:
       key: ${{ steps.keys.outputs.key }}
-      dskey: ${{ steps.keys.outputs.dskey }}
       reuse_run: ${{ steps.found.outputs.run }}
-      ds_run: ${{ steps.dataset.outputs.run }}
     steps:
       - uses: actions/checkout@v7
       - id: keys
@@ -54,30 +45,12 @@ jobs:
         run: |
           set -euo pipefail
           tree=$(git rev-parse 'HEAD^{tree}' | cut -c1-16)
-          week=$(date -u +%G-W%V)
-          curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$BROADCAST_MONTHS" > months.txt
-          test "$(wc -l < months.txt)" -eq "$BROADCAST_MONTHS"
-          months=$(sha256sum months.txt | cut -c1-12)
-          # What the dataset depends on besides the data: the code that builds it and the hand-picked games.
-          code=$(git ls-files core/src pipeline/src core/Cargo.toml pipeline/Cargo.toml Cargo.lock historic | xargs sha256sum | sha256sum | cut -c1-12)
           suffix=""
           if [ "$FORCE" = "true" ]; then suffix="-$GITHUB_RUN_ID"; fi
-          echo "dskey=$BROADCAST_MONTHS-$code-$months-$week$suffix" >> "$GITHUB_OUTPUT"
-          echo "key=site-$tree-$months-$week$suffix" >> "$GITHUB_OUTPUT"
+          echo "key=site-$tree$suffix" >> "$GITHUB_OUTPUT"
       # Only artifacts made by a run of this repository count (never a fork's), whatever the name.
-      - id: dataset
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NAME: dataset-${{ steps.keys.outputs.dskey }}
-        run: |
-          set -euo pipefail
-          repo_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" \
-            --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == $repo_id)] | first | .workflow_run.id // empty")
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          if [ -n "$run" ]; then echo "the dataset $NAME exists (run $run)"; else echo "no dataset $NAME: it will be built"; fi
       # Pull requests always build the site (that is the test). Elsewhere, look for a site built
-      # from this exact tree and dataset window.
+      # from this exact tree.
       - id: found
         if: github.event_name != 'pull_request'
         env:
@@ -115,67 +88,19 @@ jobs:
           mkdir -p _site
           cp -r web/* _site/
           cp target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm _site/
-      - name: Reuse the dataset built earlier this week
-        if: needs.plan.outputs.ds_run != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: dataset-${{ needs.plan.outputs.dskey }}
-          path: dataset
-          run-id: ${{ needs.plan.outputs.ds_run }}
-          github-token: ${{ github.token }}
-      - name: Cache Syzygy 3-4-5 piece WDL tables (about 380 MB)
-        if: needs.plan.outputs.ds_run == ''
-        id: tables
-        uses: actions/cache@v6
-        with:
-          path: tablebases
-          key: syzygy-345-wdl-v1
-      - name: Download and verify tables
-        if: needs.plan.outputs.ds_run == '' && steps.tables.outputs.cache-hit != 'true'
+      - name: Download the dataset pinned in DATASET
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          base=https://tablebase.lichess.ovh/tables/standard
-          mkdir -p tablebases
-          curl -sSfL "$base/3-4-5-wdl/" | grep -o 'href="[^"]*\.rtbw"' | sed 's/href="//;s/"//' > tables.list
-          test "$(wc -l < tables.list)" -ge 145
-          (cd tablebases && sed "s#^#$base/3-4-5-wdl/#" ../tables.list | xargs -n1 -P4 curl -sSfLO)
-          curl -sSfL "$base/md5" -o md5.txt
-          python3 - <<'PY'
-          import hashlib, os
-          want = {}
-          for line in open("md5.txt"):
-              parts = line.split()
-              if len(parts) == 2:
-                  want[os.path.basename(parts[1])] = parts[0]
-          bad = []
-          for f in sorted(os.listdir("tablebases")):
-              if f.endswith(".rtbw") and want.get(f) != hashlib.md5(open("tablebases/" + f, "rb").read()).hexdigest():
-                  bad.append(f)
-          if bad:
-              raise SystemExit(f"checksum mismatch: {bad[:5]}")
-          print("tables verified")
-          PY
-      - name: Build dataset from the latest broadcast months (positions up to 5 pieces)
-        if: needs.plan.outputs.ds_run == ''
-        run: |
-          curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$BROADCAST_MONTHS" > months.txt
-          test "$(wc -l < months.txt)" -eq "$BROADCAST_MONTHS"
-          first=$(tail -1 months.txt | sed 's#.*broadcast_##; s#\.pgn\.zst##')
-          last=$(head -1 months.txt | sed 's#.*broadcast_##; s#\.pgn\.zst##')
-          echo "building from $first to $last"
-          mkdir -p pgn
-          (cd pgn && xargs -n1 -P4 curl -sSfLO < ../months.txt)
-          cat pgn/*.pgn.zst | zstdcat | cargo run --release -p endgames-pipeline -- \
-            --tb tablebases --max-pieces 5 --out dataset \
-            --library historic/worldchamp.pgn \
-            --source "Lichess broadcasts $first to $last (CC BY-SA 4.0)"
-      - name: Keep the dataset for the week
-        if: needs.plan.outputs.ds_run == ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: dataset-${{ needs.plan.outputs.dskey }}
-          path: dataset
-          retention-days: 8
-          if-no-files-found: error
+          set -euo pipefail
+          read -r tag sum < DATASET
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern dataset.tar.gz
+          echo "$sum  dataset.tar.gz" | sha256sum -c -
+          mkdir dataset
+          tar -xzf dataset.tar.gz -C dataset
+      # Fails when the data was built by an older feature version than this tree's WASM module.
+      - name: Check the dataset against this build
+        run: node tests/presets_check.mjs dataset
       - name: Add the dataset to the site
         run: |
           cp -r dataset _site/data

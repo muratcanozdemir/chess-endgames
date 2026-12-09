@@ -1,7 +1,7 @@
 # Historic games
 
-`worldchamp.pgn` holds the World Championship games that reach a position with at most five
-pieces, the range of the 3-4-5 piece Syzygy tables. They are shown in the site's *From chess
+`worldchamp.pgn` holds the World Championship games that reach a position with at most six
+pieces, the range of the dataset. They are shown in the site's *From chess
 history* section and are never counted in the class statistics (a hand-picked list is not a
 sample).
 
@@ -18,8 +18,8 @@ removed on request.
 
 1. Download every `events/WorldChamp*.pgn` (1886-2024, 1,031 games).
 2. Run them all through the pipeline with `--library`; it replays each game, refuses any game
-   with an illegal move, and keeps those that get down to five pieces. In this run 45 of 1,031
-   did; none were illegal.
+   with an illegal move, and keeps those that get down to six pieces (`--max-pieces 6`). In this run 73 of
+   1,031 did; none were illegal.
 3. Keep exactly those games, with `[Source]` (the file) and `[Note]` (match and round) added.
 
 `endgames-pipeline --library historic/worldchamp.pgn` reads this file during the site build.

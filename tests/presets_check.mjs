@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { loadEngine } from "../web/js/engine.js";
 import { PRESETS } from "../web/js/board.js";
-import { levelledLookup, MIN_GAMES } from "../web/js/lookup.js";
+import { levelledLookup, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const dir = process.argv[2];
 if (!dir) {
@@ -15,6 +15,7 @@ if (!dir) {
 const wasm = process.argv[3] ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm";
 const engine = await loadEngine(readFileSync(wasm));
 const manifest = JSON.parse(readFileSync(`${dir}/manifest.json`));
+checkVersion(engine.analyze(PRESETS[0].fen).version, manifest.feature_version);
 let bad = 0;
 for (const p of PRESETS) {
   const a = engine.analyze(p.fen);
