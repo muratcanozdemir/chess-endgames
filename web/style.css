@@ -93,3 +93,41 @@ h3{margin:1.2rem 0 .3rem}
 .pat p{margin:.3rem 0;font-size:.92rem}
 .textbook{color:#1b4f72;font-weight:600;font-size:.9rem}
 #named h3{margin-top:1rem}
+
+/* hierarchy */
+h1{font-size:1.7rem;margin:0 0 .2rem}
+.lede{color:#555;margin:.2rem 0 .9rem;max-width:42rem}
+.spacer{flex:1}
+.controls{padding:.5rem .7rem;background:#fff;border:1px solid #e0e0e0;border-radius:8px}
+.controls .chk{margin-left:0}
+#result{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:.9rem 1.1rem}
+#result h2{font-size:1.35rem;line-height:1.2}
+#result .sub{margin:.1rem 0 .7rem;font-size:.9rem}
+.basis{margin:.5rem 0 .6rem;font-size:.92rem;color:#444}
+.row{margin:.5rem 0}
+.row small{color:#666}
+.legend{margin:.2rem 0 .4rem}
+/* folded secondary content */
+details.fold,.pat details,.hintbox,.crow details{margin:.5rem 0}
+details summary{cursor:pointer;color:#1b4f72;font-size:.9rem}
+details.fold{border-top:1px solid #e8e8e8;padding-top:.5rem}
+details.fold>summary{font-weight:600}
+details.fold>summary small{font-weight:400;color:#666}
+.pat{padding:.4rem .8rem}
+.pat details{margin:.2rem 0 0}
+/* the loaded game: its outcome stays hidden until asked for */
+.callout{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline}
+.callout .meta{color:#7a5b00;font-size:.85rem}
+.callout .hintbox,.callout a{flex-basis:100%;margin:.1rem 0}
+.hintbox summary{display:inline-block;list-style:none;background:#fff;border:1px solid #d4a017;border-radius:12px;padding:.05rem .7rem;color:#7a5b00;font-weight:600}
+.hintbox summary::-webkit-details-marker{display:none}
+.hintbox[open] summary{background:#f5e6b3}
+.hintbox p{margin:.4rem 0 0}
+#result:not(:has(.hintbox[open])) .spoil{visibility:hidden}
+/* sections */
+#browse{margin-top:2rem;padding-top:1rem;border-top:2px solid #e0e0e0}
+#browse h2{margin:0 0 .2rem}
+h3{font-size:1rem;margin:1.1rem 0 .3rem;color:#333}
+.headline{margin:.5rem 0}
+#result .hint,#browse .hint{font-size:.9rem;color:#666}
+.pat{margin:.5rem 0}
