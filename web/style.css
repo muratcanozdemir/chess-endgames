@@ -22,3 +22,4 @@ select,button,input{font:inherit;padding:.3rem .6rem}
 .bar .l,.legend .l{background:var(--l)}.bar .d,.legend .d{background:var(--d)}.bar .w,.legend .w{background:var(--w)}
 .legend span{color:#fff;padding:.05rem .5rem;border-radius:3px;margin-right:.3rem;font-size:.8rem}
 .err{color:#a00}.hint{color:#555}
+.thin{background:#f5b041;color:#222;border-radius:3px;padding:.05rem .4rem;font-size:.8rem;font-weight:600}

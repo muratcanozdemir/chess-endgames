@@ -1,5 +1,5 @@
 import { loadEngine } from "./engine.js";
-import { matchClasses, summarise, byTablebase, checkVersion } from "./lookup.js";
+import { levelledLookup, checkVersion, MIN_GAMES } from "./lookup.js";
 import {
   GLYPH, PRESETS, emptyBoard, boardFromFen, fenFromBoard, canPlace, place, move, problem, squareName, describe,
 } from "./board.js";
@@ -101,19 +101,19 @@ async function classify() {
     if (!entry) return setStatus(html + "<p>No games with this piece set in the dataset.</p>");
     const shard = await (await fetch(`data/${entry.file}`)).json();
     checkVersion(a.version, shard.feature_version);
-    const exact = summarise(matchClasses(shard, a.features));
-    // Canonical white is the side with more material; features[0] says who is on move there.
+    // Canonical white is the side with more material; coarse[0] says who is on move there.
     const [w, b] = a.signature.split("v");
-    const who = w === b ? "the side to move" : a.features[0] === 0 ? "the side with more material (on move)" : "the side with less material (on move)";
-    const rows = exact.length ? exact : byTablebase(shard.classes, a.features[0]);
-    if (exact.length) {
-      html += `<p>Strong players who reached <b>similar positions</b> (same piece set, same side to move, same structure). Scored for ${who}:</p>`;
-    } else if (rows.length) {
-      html += `<p class="hint">No game reached a position quite like this one, so here are <b>all ${esc(describe(a.signature).toLowerCase())}</b> games in the dataset <b>with the same side to move</b>, split by what the tablebase says. Scored for ${who}.</p>`;
-    } else {
-      return setStatus(html + `<p class="hint">No ${esc(describe(a.signature).toLowerCase())} game in the dataset had ${who} on move. Try switching the side to move.</p>`);
+    const who = w === b ? "the side to move" : a.coarse[0] === 0 ? "the side with more material (on move)" : "the side with less material (on move)";
+    const found = levelledLookup(shard, a.coarse);
+    if (!found) {
+      return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>`);
     }
-    for (const r of rows) {
+    const set = esc(describe(a.signature).toLowerCase());
+    html += `<p>${found.thin ? '<span class="thin">Few games</span> ' : ""}` +
+      `Based on <b>${found.games} game${found.games === 1 ? "" : "s"}</b> of ${set} with ${esc(found.level.label)}. Scored for ${who}.` +
+      (found.thin ? ` Fewer than ${MIN_GAMES} games match, even after widening: treat as anecdotal.` : "") +
+      `</p>`;
+    for (const r of found.rows) {
       html +=
         `<div class="row"><div><b>Tablebase says: ${r.tablebase}</b> <small>${r.games} game${r.games === 1 ? "" : "s"}</small></div>` +
         bar(r.losses, r.draws, r.wins) + "</div>";

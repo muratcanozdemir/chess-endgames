@@ -4,27 +4,37 @@
 //! 1. JS calls `alloc(n)`, writes the FEN into linear memory at the returned pointer.
 //! 2. JS calls `analyze(ptr, n)`; it returns `0` on success, `1` on error. `dealloc(ptr, n)` frees the input.
 //! 3. JS reads `result_len()` bytes at `result_ptr()`: a JSON object
-//!    `{"ok":true,"signature":..,"features":[..],"key":"<hex>","version":"<hex>"}` or
+//!    `{"ok":true,"signature":..,"features":[..],"coarse":[..],"swapped":bool,"key":"<hex>","version":"<hex>"}` or
 //!    `{"ok":false,"error":..}`.
 //!
 //! The same [`analyze_json`] function is unit-tested natively, so the browser and the
 //! offline pipeline share one code path.
 
-use endgames_core::{canonicalize_fen, features, Error, FEATURE_VERSION};
+use endgames_core::{canonicalize, coarse, features, Error, Pos, FEATURE_VERSION};
 
 /// Analyse a FEN and return the JSON document described in the crate docs.
 pub fn analyze_json(fen: &str) -> (bool, String) {
-    match canonicalize_fen(fen) {
-        Ok(c) => {
+    let result = Pos::from_fen(fen).and_then(|pos| canonicalize(&pos).map(|c| (pos, c)));
+    match result {
+        Ok((pos, c)) => {
             let f = features(&c);
-            let feats: Vec<String> = f.iter().map(|v| v.to_string()).collect();
+            let list = |v: &[i8]| {
+                v.iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
             let key: String = c.key.iter().map(|b| format!("{b:02x}")).collect();
+            // The colour swap keeps the player to move the same but toggles the side to move.
+            let swapped = c.pos.white_to_move != pos.white_to_move;
             (
                 true,
                 format!(
-                    "{{\"ok\":true,\"signature\":\"{}\",\"features\":[{}],\"key\":\"{}\",\"version\":\"{:016x}\"}}",
+                    "{{\"ok\":true,\"signature\":\"{}\",\"features\":[{}],\"coarse\":[{}],\"swapped\":{},\"key\":\"{}\",\"version\":\"{:016x}\"}}",
                     c.signature,
-                    feats.join(","),
+                    list(&f),
+                    list(&coarse(&f)),
+                    swapped,
                     key,
                     FEATURE_VERSION
                 ),
@@ -105,6 +115,16 @@ mod tests {
         assert!(ok);
         assert!(j.starts_with("{\"ok\":true,\"signature\":\"KPvK\""));
         assert!(j.contains(&format!("\"version\":\"{:016x}\"", FEATURE_VERSION)));
+    }
+
+    #[test]
+    fn reports_coarse_key_and_colour_swap() {
+        // White has the extra pawn: no swap needed. Black has it: swapped.
+        let (_, a) = analyze_json("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
+        let (_, b) = analyze_json("8/4p3/8/3k4/8/8/5K2/8 b - - 0 1");
+        assert!(a.contains("\"swapped\":false"), "{a}");
+        assert!(b.contains("\"swapped\":true"), "{b}");
+        assert!(a.contains("\"coarse\":["));
     }
 
     #[test]

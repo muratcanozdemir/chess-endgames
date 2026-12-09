@@ -3,3 +3,8 @@ data/
 tablebases/
 *.pgn*
 _site/
+pgn/
+months.txt
+tables.list
+md5.txt
+data12/

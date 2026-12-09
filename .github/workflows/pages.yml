@@ -3,6 +3,8 @@ name: Pages
 on:
   push:
     branches: [main]
+  # Pull requests run the whole build (dataset included) but never deploy.
+  pull_request:
   schedule:
     # Lichess publishes broadcast games monthly; rebuild the dataset from the latest month.
     - cron: "0 6 3 * *"
@@ -14,7 +16,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -71,14 +73,18 @@ jobs:
               raise SystemExit(f"checksum mismatch: {bad[:5]}")
           print("tables verified")
           PY
-      - name: Build dataset from the latest broadcast month (positions up to 5 pieces)
+      - name: Build dataset from the last 12 broadcast months (positions up to 5 pieces)
         run: |
-          url=$(curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -1)
-          month=$(basename "$url" .pgn.zst | sed 's/lichess_db_broadcast_//')
-          echo "building from $url"
-          curl -sSfL "$url" | zstdcat | cargo run --release -p endgames-pipeline -- \
+          curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -12 > months.txt
+          test "$(wc -l < months.txt)" -eq 12
+          first=$(tail -1 months.txt | sed 's#.*broadcast_##; s#\.pgn\.zst##')
+          last=$(head -1 months.txt | sed 's#.*broadcast_##; s#\.pgn\.zst##')
+          echo "building from $first to $last"
+          mkdir -p pgn
+          (cd pgn && xargs -n1 -P4 curl -sSfLO < ../months.txt)
+          cat pgn/*.pgn.zst | zstdcat | cargo run --release -p endgames-pipeline -- \
             --tb tablebases --max-pieces 5 --out _site/data \
-            --source "Lichess broadcasts $month (CC BY-SA 4.0)"
+            --source "Lichess broadcasts $first to $last (CC BY-SA 4.0)"
           du -sh _site/data
       - name: API docs (rustdoc)
         run: |
@@ -100,6 +106,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

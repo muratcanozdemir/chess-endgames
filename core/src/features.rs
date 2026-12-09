@@ -4,10 +4,12 @@
 
 use crate::{is_black, role, Canon, KING, PAWN};
 
-/// Bump the version tag when the meaning of any feature changes.
+/// Bump the version tag when the meaning of any feature or band changes.
 const SPEC: &str = "canon-v1;feat-v1;\
 stm,kk_dist,opposition_parity,w_adv_rank,b_adv_rank,w_file_type,b_file_type,\
-w_pawn_square,b_pawn_square,wk_to_w_pawn,bk_to_b_pawn,wk_edge,bk_edge";
+w_pawn_square,b_pawn_square,wk_to_w_pawn,bk_to_b_pawn,wk_edge,bk_edge;\
+coarse-v1;stm,opposition,w_pawn_square,b_pawn_square,w_adv_band,b_adv_band,w_file,b_file,kk_band;\
+adv=none/1-2/3-4/5-6;file=none/rook/other;kk=<=2/3-4/>=5";
 
 pub const FEATURE_NAMES: [&str; 13] = [
     "stm",
@@ -24,6 +26,58 @@ pub const FEATURE_NAMES: [&str; 13] = [
     "wk_edge",
     "bk_edge",
 ];
+
+/// Names of the coarse class key, in order. Index 0 is always the side to move.
+pub const COARSE_NAMES: [&str; 9] = [
+    "stm",
+    "opposition",
+    "w_pawn_square",
+    "b_pawn_square",
+    "w_adv_band",
+    "b_adv_band",
+    "w_file",
+    "b_file",
+    "kk_band",
+];
+
+/// The coarse class key: banded features that are statistically useful.
+///
+/// The 13 fine features describe a position almost uniquely (with a few thousand games nearly
+/// every fine class holds a single game). Classes are keyed by these 9 banded values instead:
+/// side to move, opposition parity, rule-of-the-square verdicts, pawn rank bands
+/// (none / 1-2 / 3-4 / 5-6), rook pawn vs other pawn, and king distance band (<=2 / 3-4 / >=5).
+pub type Coarse = [i8; 9];
+
+/// Reduce the fine features to the coarse class key.
+pub fn coarse(f: &Features) -> Coarse {
+    let band = |rank: i8| match rank {
+        0 => 0,
+        1 | 2 => 1,
+        3 | 4 => 2,
+        _ => 3,
+    };
+    let file = |t: i8| match t {
+        0 => 0,
+        1 => 1,
+        _ => 2,
+    };
+    let kk = match f[1] {
+        ..=2 => 0,
+        3 | 4 => 1,
+        _ => 2,
+    };
+    [
+        f[0],
+        f[2],
+        f[7],
+        f[8],
+        band(f[3]),
+        band(f[4]),
+        file(f[5]),
+        file(f[6]),
+        kk,
+    ]
+}
 
 const fn fnv1a(s: &str) -> u64 {
     let b = s.as_bytes();
@@ -136,7 +190,7 @@ mod tests {
         assert_eq!(FEATURE_NAMES.len(), 13);
         assert_eq!(FEATURE_VERSION, fnv1a(SPEC));
         // Guard: changing SPEC must be a conscious act that updates this pin.
-        assert_eq!(FEATURE_VERSION, 2165806611187939385);
+        assert_eq!(FEATURE_VERSION, 14489268687948930855);
     }
 
     #[test]
@@ -161,6 +215,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn coarse_bands_and_stays_invariant() {
+        let a = features(&canonicalize_fen("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1").unwrap());
+        let c = coarse(&a);
+        assert_eq!(c.len(), COARSE_NAMES.len());
+        assert_eq!(c[0], a[0]); // stm first
+        assert_eq!(c[4], 1); // pawn on the 2nd rank: band 1-2
+        assert_eq!(c[6], 2); // e-pawn: "other", not a rook pawn
+        let rook = coarse(&f("8/5k2/8/8/3K4/8/7P/8 w - - 0 1"));
+        assert_eq!(rook[6], 1);
+        // Mirrored input gives the same coarse key.
+        assert_eq!(coarse(&f("8/2k5/8/8/4K3/8/3P4/8 w - - 0 1")), c);
     }
 
     #[test]

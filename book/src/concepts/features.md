@@ -23,3 +23,21 @@ Version 1 has 13 discrete features:
 `core/src/features.rs`. Change the meaning of any feature → change the spec string → the
 version changes → old data is refused by the browser. A unit test pins the current value so
 changes are deliberate.
+
+## Fine features and the coarse class key
+
+The 13 features above describe a position almost uniquely. With a few thousand games nearly
+every distinct feature vector held a single game, which gives no statistics. Classes are
+therefore keyed by a **coarse key** of 9 banded values (`endgames_core::coarse`):
+
+| # | Entry | Values |
+|---|---|---|
+| 0 | `stm` | side to move (canonical orientation) |
+| 1 | `opposition` | parity of the king offsets |
+| 2–3 | `w_pawn_square`, `b_pawn_square` | rule of the square: 0 no pawn, 1 runs, 2 caught |
+| 4–5 | `w_adv_band`, `b_adv_band` | most advanced pawn: 0 none, 1 = ranks 1–2, 2 = 3–4, 3 = 5–6 |
+| 6–7 | `w_file`, `b_file` | 0 none, 1 rook pawn, 2 other pawn |
+| 8 | `kk_band` | king distance: 0 = at most 2, 1 = 3–4, 2 = 5 or more |
+
+The fine features are still computed (and returned by the WASM module) but shards store only
+the coarse key. The band edges are part of the version hash.

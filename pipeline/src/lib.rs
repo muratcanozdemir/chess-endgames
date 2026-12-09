@@ -3,7 +3,7 @@
 
 pub mod pgn;
 
-use endgames_core::{canonicalize_fen, features, Features, FEATURE_NAMES, FEATURE_VERSION};
+use endgames_core::{canonicalize_fen, coarse, features, Coarse, COARSE_NAMES, FEATURE_VERSION};
 use pgn::Game;
 use serde::Serialize;
 use shakmaty::{fen::Fen, san::San, CastlingMode, Chess, EnPassantMode, Position};
@@ -85,7 +85,8 @@ fn human_result(result: &str, stm_white: bool) -> Option<Wdl3> {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Class {
-    pub features: Features,
+    /// Coarse class key (see `endgames_core::coarse`); index 0 is the side to move.
+    pub coarse: Coarse,
     /// Tablebase result for the side to move: 0 loss, 1 draw, 2 win.
     pub tb: Wdl3,
     pub games: u32,
@@ -108,7 +109,7 @@ pub struct Stats {
     pub kept: u64,
 }
 
-type Key = (String, usize, Features);
+type Key = (String, usize, Coarse);
 
 #[derive(Default)]
 pub struct Builder {
@@ -150,12 +151,12 @@ impl Builder {
         };
         // Colour swap keeps the side-to-move player the same, so stm-relative results
         // for both the human result and the tablebase need no adjustment.
-        let f = features(&canon);
+        let f = coarse(&features(&canon));
         let class = self
             .classes
             .entry((canon.signature.clone(), tb, f))
             .or_insert_with(|| Class {
-                features: f,
+                coarse: f,
                 tb,
                 games: 0,
                 human: [0; 3],
@@ -198,7 +199,7 @@ impl Builder {
         }
         let manifest = Manifest {
             feature_version: format!("{FEATURE_VERSION:016x}"),
-            feature_names: &FEATURE_NAMES,
+            coarse_names: &COARSE_NAMES,
             result_encoding:
                 "0=loss 1=draw 2=win, side-to-move relative; cursed/blessed count as draw",
             data_license: "CC BY-SA 4.0 (derived from Lichess broadcast games)",
@@ -232,7 +233,8 @@ struct ManifestShard {
 #[derive(Serialize)]
 struct Manifest<'a> {
     feature_version: String,
-    feature_names: &'a [&'a str],
+    /// Names of the entries of each class's `coarse` array.
+    coarse_names: &'a [&'a str],
     result_encoding: &'a str,
     data_license: &'a str,
     /// Positions have at most this many pieces.
