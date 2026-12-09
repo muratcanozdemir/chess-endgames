@@ -4,6 +4,11 @@ description = "Canonical form and features for endgame position classes (shared 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+categories.workspace = true
+keywords.workspace = true
+readme = "../README.md"
+homepage.workspace = true
+repository.workspace = true
 
 # Deliberately dependency-free: this crate must produce identical keys natively and in WASM.
 [dependencies]

@@ -4,9 +4,14 @@ description = "Offline pipeline: PGN -> first <=6-piece position -> Syzygy WDL -
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+categories.workspace = true
+keywords.workspace = true
+readme = "../README.md"
+homepage.workspace = true
+repository.workspace = true
 
 [dependencies]
-endgames-core = { path = "../core" }
+endgames-core = { path = "../core", version = "0.1.0" }
 shakmaty = "0.30"
 shakmaty-syzygy = { version = "0.28", features = ["mmap"] }
 serde = { version = "1", features = ["derive"] }
