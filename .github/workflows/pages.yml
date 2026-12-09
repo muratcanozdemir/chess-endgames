@@ -9,11 +9,14 @@ on:
     # Lichess publishes broadcast games monthly; rebuild the dataset from the latest month.
     - cron: "0 6 3 * *"
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: "Ignore the caches and any earlier build: rebuild the dataset and the site"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -26,8 +29,75 @@ env:
   MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
 
 jobs:
-  build:
+  # Decides what has to be built. Two things are reused:
+  #  * the dataset (the slow part) is kept for a week as an artifact, and only rebuilt earlier
+  #    when the pipeline or core code changes, or Lichess publishes a new month. Artifacts, not
+  #    caches, because a cache written by a pull request cannot be read from main;
+  #  * the finished site: every build uploads it as an artifact named after the hash of the
+  #    source tree. A run on main whose tree is identical to one a pull request already built
+  #    (the usual case after a merge) deploys that artifact instead of building again.
+  plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      key: ${{ steps.keys.outputs.key }}
+      dskey: ${{ steps.keys.outputs.dskey }}
+      reuse_run: ${{ steps.found.outputs.run }}
+      ds_run: ${{ steps.dataset.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: keys
+        env:
+          FORCE: ${{ github.event.inputs.rebuild }}
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse 'HEAD^{tree}' | cut -c1-16)
+          week=$(date -u +%G-W%V)
+          curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$BROADCAST_MONTHS" > months.txt
+          test "$(wc -l < months.txt)" -eq "$BROADCAST_MONTHS"
+          months=$(sha256sum months.txt | cut -c1-12)
+          # What the dataset depends on besides the data: the code that builds it.
+          code=$(git ls-files core/src pipeline/src core/Cargo.toml pipeline/Cargo.toml Cargo.lock | xargs sha256sum | sha256sum | cut -c1-12)
+          suffix=""
+          if [ "$FORCE" = "true" ]; then suffix="-$GITHUB_RUN_ID"; fi
+          echo "dskey=$BROADCAST_MONTHS-$code-$months-$week$suffix" >> "$GITHUB_OUTPUT"
+          echo "key=site-$tree-$months-$week$suffix" >> "$GITHUB_OUTPUT"
+      # Only artifacts made by a run of this repository count (never a fork's), whatever the name.
+      - id: dataset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: dataset-${{ steps.keys.outputs.dskey }}
+        run: |
+          set -euo pipefail
+          repo_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" \
+            --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == $repo_id)] | first | .workflow_run.id // empty")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "the dataset $NAME exists (run $run)"; else echo "no dataset $NAME: it will be built"; fi
+      # Pull requests always build the site (that is the test). Elsewhere, look for a site built
+      # from this exact tree and dataset window.
+      - id: found
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.keys.outputs.key }}
+        run: |
+          set -euo pipefail
+          repo_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" \
+            --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == $repo_id)] | first | .workflow_run.id // empty")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "reusing the site built by run $run"; else echo "no earlier build of $NAME: building"; fi
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.reuse_run == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -45,14 +115,23 @@ jobs:
           mkdir -p _site
           cp -r web/* _site/
           cp target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm _site/
+      - name: Reuse the dataset built earlier this week
+        if: needs.plan.outputs.ds_run != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: dataset-${{ needs.plan.outputs.dskey }}
+          path: dataset
+          run-id: ${{ needs.plan.outputs.ds_run }}
+          github-token: ${{ github.token }}
       - name: Cache Syzygy 3-4-5 piece WDL tables (about 380 MB)
+        if: needs.plan.outputs.ds_run == ''
         id: tables
         uses: actions/cache@v6
         with:
           path: tablebases
           key: syzygy-345-wdl-v1
       - name: Download and verify tables
-        if: steps.tables.outputs.cache-hit != 'true'
+        if: needs.plan.outputs.ds_run == '' && steps.tables.outputs.cache-hit != 'true'
         run: |
           base=https://tablebase.lichess.ovh/tables/standard
           mkdir -p tablebases
@@ -76,6 +155,7 @@ jobs:
           print("tables verified")
           PY
       - name: Build dataset from the latest broadcast months (positions up to 5 pieces)
+        if: needs.plan.outputs.ds_run == ''
         run: |
           curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$BROADCAST_MONTHS" > months.txt
           test "$(wc -l < months.txt)" -eq "$BROADCAST_MONTHS"
@@ -85,8 +165,19 @@ jobs:
           mkdir -p pgn
           (cd pgn && xargs -n1 -P4 curl -sSfLO < ../months.txt)
           cat pgn/*.pgn.zst | zstdcat | cargo run --release -p endgames-pipeline -- \
-            --tb tablebases --max-pieces 5 --out _site/data \
+            --tb tablebases --max-pieces 5 --out dataset \
             --source "Lichess broadcasts $first to $last (CC BY-SA 4.0)"
+      - name: Keep the dataset for the week
+        if: needs.plan.outputs.ds_run == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: dataset-${{ needs.plan.outputs.dskey }}
+          path: dataset
+          retention-days: 8
+          if-no-files-found: error
+      - name: Add the dataset to the site
+        run: |
+          cp -r dataset _site/data
           du -sh _site/data
       - name: API docs (rustdoc)
         run: |
@@ -101,18 +192,37 @@ jobs:
           "$RUNNER_TEMP/mdbook/mdbook" build book -d "$PWD/_site/book"
       - name: Size check (Pages limit is 1 GB)
         run: du -sh _site
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
+      # Kept for reuse: a later run on an identical tree deploys this instead of building.
+      - uses: actions/upload-artifact@v7
         with:
+          name: ${{ needs.plan.outputs.key }}
           path: _site
+          retention-days: 14
+          if-no-files-found: error
 
   deploy:
-    needs: build
-    if: github.event_name != 'pull_request'
+    needs: [plan, build]
+    # Not on pull requests; and also when the build was skipped because a site was reused.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.plan.outputs.key }}
+          path: _site
+          run-id: ${{ needs.plan.outputs.reuse_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v5
