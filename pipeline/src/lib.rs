@@ -3,7 +3,10 @@
 
 pub mod pgn;
 
-use endgames_core::{canonicalize_fen, coarse, features, Coarse, COARSE_NAMES, FEATURE_VERSION};
+use endgames_core::{
+    canonicalize_fen, coarse, features, patterns, Coarse, Found, Pattern, Pos, COARSE_NAMES,
+    FEATURE_VERSION,
+};
 use pgn::Game;
 use serde::Serialize;
 use shakmaty::{fen::Fen, san::San, CastlingMode, Chess, EnPassantMode, Position};
@@ -18,6 +21,13 @@ pub type Wdl3 = usize;
 pub trait Oracle {
     /// Result for the side to move, or `None` when no table covers the position.
     fn wdl(&self, pos: &Chess) -> Option<Wdl3>;
+
+    /// Like [`Oracle::wdl`] for a position that need not directly follow a capture or pawn move
+    /// (`after_zeroing` says whether it does). `None` when the tables cannot answer exactly.
+    fn wdl_in_play(&self, pos: &Chess, after_zeroing: bool) -> Option<Wdl3> {
+        let _ = after_zeroing;
+        self.wdl(pos)
+    }
 }
 
 /// Syzygy tables on disk.
@@ -44,6 +54,41 @@ impl Oracle for Syzygy {
             Wdl::Win => Some(2),
             Wdl::BlessedLoss | Wdl::Draw | Wdl::CursedWin => Some(1),
         }
+    }
+
+    fn wdl_in_play(&self, pos: &Chess, after_zeroing: bool) -> Option<Wdl3> {
+        if after_zeroing {
+            return self.wdl(pos);
+        }
+        // Without knowing the previous move the WDL tables alone can be ambiguous. "Maybe win"
+        // and "maybe loss" could be a win or loss or a cursed/blessed one (a draw for us), so
+        // those positions are skipped rather than guessed.
+        use shakmaty_syzygy::AmbiguousWdl as A;
+        match self.0.probe_wdl(pos).ok()? {
+            A::Loss => Some(0),
+            A::Win => Some(2),
+            A::BlessedLoss | A::Draw | A::CursedWin => Some(1),
+            A::MaybeLoss | A::MaybeWin => None,
+        }
+    }
+}
+
+/// The position in the form `endgames-core` works with (squares `rank * 8 + file`).
+fn to_core(pos: &Chess) -> Pos {
+    let mut sq = [0u8; 64];
+    for s in shakmaty::Square::ALL {
+        if let Some(p) = pos.board().piece_at(s) {
+            sq[usize::from(s)] = p.role as u8
+                + if p.color == shakmaty::Color::Black {
+                    8
+                } else {
+                    0
+                };
+        }
+    }
+    Pos {
+        sq,
+        white_to_move: pos.turn() == shakmaty::Color::White,
     }
 }
 
@@ -103,6 +148,9 @@ pub struct Example {
 /// Examples kept per class.
 pub const MAX_EXAMPLES: usize = 3;
 
+/// Examples kept per named position.
+pub const MAX_PATTERN_EXAMPLES: usize = 6;
+
 impl Example {
     /// Sort key (smaller = kept first): games where the player to move scored differently from
     /// the tablebase come first, then games with a flagged mistake; ties break on URL and FEN so
@@ -142,9 +190,33 @@ pub struct Stats {
 
 type Key = (String, usize, Coarse);
 
+/// A real game that reached a named position. `tb` is the tablebase result for the side to move
+/// in `fen` (like [`Example::human`]).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PatternExample {
+    #[serde(flatten)]
+    pub example: Example,
+    pub tb: Wdl3,
+}
+
+/// What happened in the games that reached one named position, from the point of view of the
+/// side with the pawn (the *attacker*): `[loss, draw, win]`.
+#[derive(Debug, Default, Clone, Serialize, PartialEq, Eq)]
+pub struct PatternStat {
+    pub games: u32,
+    /// Tablebase results. If the textbook verdict is right, nearly all land on one entry.
+    pub tb: [u32; 3],
+    /// How the games actually ended.
+    pub human: [u32; 3],
+    /// Games with a `?` or `??` move after the position was reached.
+    pub flagged: u32,
+    pub examples: Vec<PatternExample>,
+}
+
 #[derive(Default)]
 pub struct Builder {
     classes: BTreeMap<Key, Class>,
+    patterns: BTreeMap<Pattern, PatternStat>,
     pub stats: Stats,
 }
 
@@ -165,6 +237,7 @@ impl Builder {
             self.stats.no_endgame += 1;
             return;
         };
+        let entry_pos = pos.clone();
         let stm_white = pos.turn() == shakmaty::Color::White;
         let Some(human) = human_result(&game.result, stm_white) else {
             self.stats.no_result += 1;
@@ -199,7 +272,7 @@ impl Builder {
         class.human[human] += 1;
         let flagged = game.moves[entry..].iter().any(|m| m.is_error());
         class.flagged += u32::from(flagged);
-        class.examples.push(Example {
+        let example = Example {
             url: game.url.clone(),
             white: game.white.clone(),
             black: game.black.clone(),
@@ -208,13 +281,80 @@ impl Builder {
             human,
             entry,
             flagged,
-        });
+        };
+        class.examples.push(example.clone());
         let tb = class.tb;
         class
             .examples
             .sort_by(|a, b| a.priority(tb).cmp(&b.priority(tb)));
         class.examples.truncate(MAX_EXAMPLES);
+        self.scan_patterns(game, &entry_pos, entry, oracle);
         self.stats.kept += 1;
+    }
+
+    /// Replay the endgame and count the game under each named position it reaches, once per
+    /// position: the first time the game gets there, with the tablebase result at that moment.
+    fn scan_patterns(&mut self, game: &Game, entry_pos: &Chess, entry: usize, oracle: &dyn Oracle) {
+        let mut seen: Vec<Pattern> = Vec::new();
+        let mut pos = entry_pos.clone();
+        let mut ply = entry;
+        let mut zeroing = true; // the entry position directly follows a capture
+        loop {
+            let found: Vec<_> = patterns(&to_core(&pos))
+                .into_iter()
+                .filter(|f| !seen.contains(&f.pattern))
+                .collect();
+            if !found.is_empty() {
+                let stm_white = pos.turn() == shakmaty::Color::White;
+                if let (Some(human), Some(tb)) = (
+                    human_result(&game.result, stm_white),
+                    oracle.wdl_in_play(&pos, zeroing),
+                ) {
+                    let example = Example {
+                        url: game.url.clone(),
+                        white: game.white.clone(),
+                        black: game.black.clone(),
+                        event: game.event.clone(),
+                        fen: Fen::from_position(&pos, EnPassantMode::Legal).to_string(),
+                        human,
+                        entry: ply,
+                        flagged: game.moves[ply..].iter().any(|m| m.is_error()),
+                    };
+                    for f in found {
+                        seen.push(f.pattern);
+                        self.record(f, stm_white, example.clone(), tb);
+                    }
+                }
+            }
+            let Some(m) = game.moves.get(ply) else { break };
+            let Some(mv) = m.san.parse::<San>().ok().and_then(|s| s.to_move(&pos).ok()) else {
+                break;
+            };
+            zeroing = mv.is_zeroing();
+            pos.play_unchecked(mv);
+            ply += 1;
+        }
+    }
+
+    /// Add one game to a named position's statistics. Results arrive from the side to move;
+    /// the statistics are from the point of view of the side with the pawn.
+    fn record(&mut self, found: Found, white_to_move: bool, example: Example, tb: Wdl3) {
+        let stm_is_attacker = white_to_move != found.attacker_black;
+        let rel = |x: Wdl3| if stm_is_attacker { x } else { 2 - x };
+        let stat = self.patterns.entry(found.pattern).or_default();
+        stat.games += 1;
+        stat.tb[rel(tb)] += 1;
+        stat.human[rel(example.human)] += 1;
+        stat.flagged += u32::from(example.flagged);
+        stat.examples.push(PatternExample { example, tb });
+        stat.examples
+            .sort_by(|a, b| a.example.priority(a.tb).cmp(&b.example.priority(b.tb)));
+        stat.examples.truncate(MAX_PATTERN_EXAMPLES);
+    }
+
+    /// Statistics per named position (patterns nobody reached are absent).
+    pub fn pattern_stats(&self) -> &BTreeMap<Pattern, PatternStat> {
+        &self.patterns
     }
 
     pub fn shards(&self) -> BTreeMap<&str, Vec<&Class>> {
@@ -254,6 +394,19 @@ impl Builder {
             max_pieces,
             sources,
             shards: entries,
+            patterns: Pattern::ALL
+                .iter()
+                .map(|&p| {
+                    let stat = self.patterns.get(&p).cloned().unwrap_or_default();
+                    let agree = stat.tb[p.expected()] as f64 / f64::from(stat.games.max(1));
+                    ManifestPattern {
+                        name: p.name(),
+                        expected: p.expected(),
+                        tb_agreement: (agree * 1000.0).round() / 1000.0,
+                        stat,
+                    }
+                })
+                .collect(),
         };
         std::fs::write(
             out.join("manifest.json"),
@@ -339,6 +492,20 @@ struct Manifest<'a> {
     max_pieces: u32,
     sources: &'a [String],
     shards: Vec<ManifestShard>,
+    /// Named positions (Lucena, Philidor, Vančura): how often the tablebase agrees with the
+    /// textbook verdict, and how players fared. Optional for readers: older data has none.
+    patterns: Vec<ManifestPattern>,
+}
+
+#[derive(Serialize)]
+struct ManifestPattern {
+    name: &'static str,
+    /// Textbook result for the side with the pawn: 0 loss, 1 draw, 2 win.
+    expected: usize,
+    /// Share of games whose tablebase result is the textbook one (1.0 = detector and theory agree).
+    tb_agreement: f64,
+    #[serde(flatten)]
+    stat: PatternStat,
 }
 
 // `CastlingMode` is re-exported for callers that build positions from FEN.
@@ -519,6 +686,54 @@ mod tests {
         assert_eq!(sh["human_score"], 0.75);
         assert_eq!(sh["games"], 2);
         assert!(sh["example_fen"].as_str().unwrap().contains(' '));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn named_positions_are_counted_from_the_pawn_side() {
+        let ex = |fen: &str, human: Wdl3| Example {
+            url: String::new(),
+            white: String::new(),
+            black: String::new(),
+            event: String::new(),
+            fen: fen.to_string(),
+            human,
+            entry: 0,
+            flagged: false,
+        };
+        let lucena_w = "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1"; // attacker (White) to move
+        let lucena_b = "1K1k4/1P6/8/8/8/8/r7/2R5 b - - 0 1"; // defender to move
+        let mut b = Builder::default();
+        let tally = |b: &mut Builder, e: Example, tb: Wdl3| {
+            let pos = Pos::from_fen(&e.fen).unwrap();
+            for f in patterns(&pos) {
+                b.record(f, pos.white_to_move, e.clone(), tb);
+            }
+        };
+        // Attacker to move: tablebase win (2), the attacker won (2).
+        tally(&mut b, ex(lucena_w, 2), 2);
+        // Defender to move: its tablebase result is a loss (0) and it drew (1): the attacker
+        // was promised a win but only drew.
+        tally(&mut b, ex(lucena_b, 1), 0);
+        // Not a named position: ignored.
+        tally(&mut b, ex("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1", 2), 2);
+        let s = &b.pattern_stats()[&Pattern::Lucena];
+        assert_eq!((s.games, s.tb, s.human), (2, [0, 0, 2], [0, 1, 1]));
+        assert_eq!(b.pattern_stats().len(), 1);
+
+        let dir =
+            std::env::temp_dir().join(format!("endgames-pipeline-pat-{}", std::process::id()));
+        b.write(&dir, &["t".into()], 5).unwrap();
+        let m: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+        let pats = m["patterns"].as_array().unwrap();
+        assert_eq!(pats.len(), 3); // all known patterns are listed, even with no games
+        assert_eq!(pats[0]["name"], "lucena");
+        assert_eq!(pats[0]["expected"], 2);
+        assert_eq!(pats[0]["tb_agreement"], 1.0);
+        assert_eq!(pats[0]["games"], 2);
+        assert!(pats[0]["examples"][0]["tb"].as_u64().is_some());
+        assert_eq!(pats[1]["games"], 0);
         std::fs::remove_dir_all(dir).ok();
     }
 

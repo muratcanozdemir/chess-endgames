@@ -165,3 +165,37 @@ export function explainLines(explain, sideToMoveBlack, otherPieces = false) {
   );
   return out;
 }
+
+// ---------- named positions (Lucena, Philidor, Vancura) ----------
+
+/** Words for the named positions the module can recognise; written for this page. */
+export const PATTERN_INFO = {
+  lucena: {
+    title: "Lucena position",
+    textbook: "The side with the pawn wins.",
+    idea:
+      "The pawn (not on the a- or h-file) stands on the 7th rank with its own king on the queening square in front of it. " +
+      "The defending king is cut off by the attacking rook along a file, and the defending rook is on the far side of the pawn. " +
+      "The winning method is the \u201Cbridge\u201D: the attacking rook goes to the 4th rank to shelter the king from checks.",
+  },
+  philidor: {
+    title: "Philidor position",
+    textbook: "The defender draws.",
+    idea:
+      "The defending king sits on the pawn's queening square or next to it, and the defending rook holds the 6th rank (counted from the pawn's side), " +
+      "so the attacking king cannot advance. If the pawn reaches that rank the rook drops back and gives checks from behind.",
+  },
+  vancura: {
+    title: "Van\u010Dura position",
+    textbook: "The defender draws.",
+    idea:
+      "A rook pawn on the 6th rank with the attacking rook in front of it. The defending rook attacks the pawn from the side, " +
+      "while the defending king stays on the 7th rank, far from the pawn, near the opposite corner.",
+  },
+};
+
+/** The manifest entry for a named position, or null when no game reached it. */
+export function patternStat(patterns, name) {
+  const p = (patterns ?? []).find((x) => x.name === name);
+  return p && p.games > 0 ? p : null;
+}

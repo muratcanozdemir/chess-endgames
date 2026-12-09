@@ -5,7 +5,7 @@ import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
 import { miniBoardHtml } from "../web/js/mini.js";
 import {
-  describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
+  PATTERN_INFO, patternStat, describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
 } from "../web/js/insight.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
@@ -16,8 +16,8 @@ const a = e.analyze("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
 const b = e.analyze("8/2k5/8/8/4K3/8/3P4/8 w - - 0 1"); // a<->h mirror
 assert.equal(a.ok, true);
 assert.equal(a.signature, "KPvK");
-const { explain: ea, ...ca } = a;
-const { explain: eb, ...cb } = b;
+const { explain: ea, patterns: pa, ...ca } = a;
+const { explain: eb, patterns: pb, ...cb } = b;
 assert.deepEqual(ca, cb); // the class does not depend on the mirror image
 assert.notDeepEqual(ea, eb); // the overlay facts do
 assert.deepEqual(ea.pawns.map((p) => p.sq), [12]); // e2
@@ -150,5 +150,18 @@ assert.ok(!explainLines(runs, false)[0].includes("other pieces"));
 assert.ok(explainLines(runs, false, true)[0].includes("other pieces on the board can change it"));
 assert.ok(explainLines(e.analyze("8/8/8/3k4/8/3K4/8/8 w - - 0 1").explain, false).join(" ").includes("opposition"));
 assert.ok(explainLines(e.analyze("8/8/8/4P3/7k/8/8/K7 b - - 0 1").explain, true)[0].includes("extra step"));
+
+// named positions
+assert.deepEqual(e.analyze("1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1").patterns, [{ name: "lucena", attacker_black: false }]);
+assert.deepEqual(e.analyze("2r5/R7/8/8/8/8/1p6/1k1K4 b - - 0 1").patterns, [{ name: "lucena", attacker_black: true }]);
+assert.deepEqual(e.analyze("4k3/7R/1r6/5K2/4P3/8/8/8 b - - 0 1").patterns.map((p) => p.name), ["philidor"]);
+assert.deepEqual(e.analyze("R7/6k1/P4r2/8/2K5/8/8/8 w - - 0 1").patterns.map((p) => p.name), ["vancura"]);
+assert.deepEqual(e.analyze("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1").patterns, []);
+for (const n of ["lucena", "philidor", "vancura"]) {
+  assert.ok(PATTERN_INFO[n].title && PATTERN_INFO[n].textbook && PATTERN_INFO[n].idea.length > 40, n);
+}
+assert.equal(patternStat([{ name: "lucena", games: 0 }], "lucena"), null);
+assert.equal(patternStat(undefined, "lucena"), null); // older data has no patterns
+assert.equal(patternStat([{ name: "lucena", games: 5 }], "lucena").games, 5);
 
 console.log("wasm smoke ok", a.version, a.signature);

@@ -18,6 +18,21 @@
 }
 ```
 
+The manifest also has a `patterns` list (optional for readers; older data has none), one entry
+per named position (`lucena`, `philidor`, `vancura`), counted from the point of view of the side
+with the pawn:
+
+```json
+{ "name": "lucena", "expected": 2, "tb_agreement": 0.981, "games": 103,
+  "tb": [0, 2, 101], "human": [0, 3, 100], "flagged": 5,
+  "examples": [{ "url": "...", "fen": "...", "human": 1, "tb": 2, "entry": 97, "...": "..." }] }
+```
+
+`expected` is the textbook result (0 loss, 1 draw, 2 win). `tb` and `human` count `[loss, draw,
+win]`. An example's `fen` is the position where the game first reached the pattern, `entry` the
+plies played before it, and its `human` and `tb` are for the side to move in `fen`, like class
+examples. See [Named positions](../concepts/named-positions.md).
+
 `format` is the layout version of the data (2 = coarse classes with example games). The page
 refuses a `format` it does not know. Per piece set, `example_fen` is the position of its largest
 class (used for the thumbnail), `tb_score` is the average score (loss 0, draw 0.5, win 1) the
