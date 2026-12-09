@@ -3,7 +3,7 @@
 The page has three tabs. **Game** is the board with the statistics for its position (and, if you
 load a real game, that game). **Catalog** lists the types of endgame with their biggest classes
 and real games from the Lichess broadcasts. **Historical games** (shown when the data has a
-library) lists World Championship games that came down to five pieces or fewer; they are shown
+library) lists World Championship games that came down to six pieces or fewer; they are shown
 but never counted in the statistics. Loading a game from either list opens it in the Game tab.
 Arrow keys move between the tabs, and `#catalog` or `#history` at the end of the address opens
 that tab directly.
