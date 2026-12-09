@@ -4,6 +4,7 @@ import {
   PRESETS, emptyBoard, boardFromFen, fenFromBoard, canPlace, place, move, problem, squareName, describe, pieceSrc,
 } from "./board.js";
 import { miniBoardHtml } from "./mini.js";
+import { newGame, current, movesFrom, play, undo, outcome, notation } from "./play.js";
 import {
   VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
   headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml,
@@ -25,6 +26,11 @@ const state = {
   showAllSets: false,
   explain: null, // overlay facts for the position on the board (from the WASM module)
   showExplain: true,
+  mode: "setup", // "setup" (edit the position) or "play" (move pieces by the rules)
+  play: null, // the game being played, see play.js
+  sel: null, // square of the piece about to move
+  last: null, // {from, to} of the last move played
+  promo: null, // promotion choices waiting for a pick
 };
 let classifySeq = 0;
 let engine, manifest, timer;
@@ -40,6 +46,14 @@ function renderBoard() {
   const el = $("board");
   el.innerHTML = "";
   const overlay = state.explain && state.showExplain ? overlayModel(state.explain, state.flipped) : null;
+  const playing = state.mode === "play" && state.play;
+  const now = playing ? current(state.play) : null;
+  const targets = new Map(); // square -> "capture" or "move" for the selected piece
+  if (playing && state.sel !== null) {
+    for (const m of movesFrom(state.play, state.sel)) targets.set(m.to, state.board[m.to] || m.san.includes("x") ? "capture" : "move");
+  }
+  const mine = (p) => p && (p === p.toUpperCase()) === (state.stm === "w");
+  const kingSq = now?.check ? state.board.findIndex((p) => p === (state.stm === "w" ? "K" : "k")) : -1;
   for (let r = 0; r < 8; r++) {
     for (let f = 0; f < 8; f++) {
       const rank = state.flipped ? r : 7 - r;
@@ -49,11 +63,15 @@ function renderBoard() {
       const b = document.createElement("button");
       b.type = "button";
       const marks = overlay?.marks.get(idx) ?? [];
-      b.className = `sq ${(rank + file) % 2 ? "light" : "dark"}${state.picked === idx ? " picked" : ""}${marks.map((m) => " " + m).join("")}`;
+      const isSel = playing ? state.sel === idx : state.picked === idx;
+      const played = playing && state.last && (state.last.from === idx || state.last.to === idx);
+      b.className =
+        `sq ${(rank + file) % 2 ? "light" : "dark"}${isSel ? " picked" : ""}${played ? " last" : ""}` +
+        `${idx === kingSq ? " incheck" : ""}${marks.map((m) => " " + m).join("")}`;
       b.dataset.idx = idx;
       b.setAttribute("aria-label", `${squareName(idx)}${piece ? " " + piece : ""}`);
-      b.innerHTML = piece ? pieceImg(piece) : "";
-      b.draggable = !!piece;
+      b.innerHTML = (piece ? pieceImg(piece) : "") + (targets.has(idx) ? `<i class="tgt ${targets.get(idx) === "capture" ? "cap" : ""}"></i>` : "");
+      b.draggable = playing ? mine(piece) : !!piece;
       if (f === 0) b.dataset.rank = rank + 1;
       if (r === 7) b.dataset.file = "abcdefgh"[file];
       el.appendChild(b);
@@ -172,6 +190,18 @@ async function loadShard(entry) {
 }
 
 function gameCallout(game, found, side) {
+  if (game.moved) {
+    const url = safeUrl(game.ex.url);
+    return (
+      `<div class="callout"><b>${esc(gameTitle(game.ex))}</b>` +
+      `<span class="meta">you are playing on from move ${entryMove(game.ex)}</span>` +
+      `<details class="hintbox"><summary>Hint</summary>` +
+      (game.ex.moves ? `<p class="moves" aria-label="the real game, from the position you started in">${movesHtml(game.ex.moves)}</p>` : "<p>This data has no notation for the game.</p>") +
+      `</details>` +
+      (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess \u2197</a>` : "") +
+      `</div>`
+    );
+  }
   const row = found.rows.find((r) => r.tablebase === VERDICT[game.tb]);
   const c = compareGame(game.ex, game.tb, row);
   const verdictText = {
@@ -217,7 +247,11 @@ async function classify() {
   const seq = ++classifySeq;
   const fen = fenFromBoard(state.board, state.stm);
   $("fen").value = fen;
-  if (state.game && placement(state.game.ex.fen) !== placement(fen)) state.game = null;
+  if (state.game) {
+    const same = placement(state.game.ex.fen) === placement(fen);
+    if (state.mode === "play") state.game.moved = !same; // keep it: its hint shows how the real game went on
+    else if (!same) state.game = null;
+  }
   const side = state.stm === "w" ? "White" : "Black";
   const bad = problem(state.board);
   if (bad) return setStatus(`<p class="hint">${esc(bad)}</p>`);
@@ -268,7 +302,7 @@ async function classify() {
       (found.thin ? ` Fewer than ${MIN_GAMES} games match, even after widening: treat as anecdotal.` : "") +
       `</p>`;
     for (const r of found.rows) {
-      const marker = state.game && r.tablebase === VERDICT[state.game.tb] ? state.game.ex.human : null;
+      const marker = state.game && !state.game.moved && r.tablebase === VERDICT[state.game.tb] ? state.game.ex.human : null;
       html +=
         `<div class="row"><div><b>Tablebase says: ${r.tablebase}</b> <small>${r.games} game${r.games === 1 ? "" : "s"}</small></div>` +
         bar(r.losses, r.draws, r.wins, marker) + "</div>";
@@ -375,6 +409,7 @@ $("result").addEventListener("click", (e) => {
 // ---------- interaction ----------
 
 function onSquare(idx) {
+  if (state.mode === "play") return playClick(idx);
   const t = state.tool;
   if (t === "erase") state.board = place(state.board, idx, null);
   else if (t === "hand") {
@@ -406,6 +441,13 @@ $("board").addEventListener("drop", (e) => {
   if (!sq) return;
   const to = Number(sq.dataset.idx);
   const [kind, v] = e.dataTransfer.getData("text/plain").split(":");
+  if (state.mode === "play") {
+    if (kind === "sq" && state.play && movesFrom(state.play, Number(v)).length) {
+      state.sel = Number(v);
+      playClick(to);
+    }
+    return;
+  }
   if (kind === "sq") state.board = move(state.board, Number(v), to);
   else if (kind === "piece" && canPlace(v, to)) state.board = place(state.board, to, v);
   edit();
@@ -454,11 +496,141 @@ function loadFen(fen, keepGame = false) {
     state.stm = p.stm;
     $("stm").value = p.stm;
     if (!keepGame) state.game = null;
+    if (state.mode === "play" && !startPlay()) {
+      setMode("setup"); // the rules reject this position: show it for editing instead
+    }
     changed();
+    renderPlaybar();
   } catch (err) {
     setStatus(`<p class="err">Could not read that FEN: ${esc(err.message)}</p>`);
   }
 }
+
+// ---------- playing ----------
+
+/** Begin a game from the position on the board; false (and a message) when the rules reject it. */
+function startPlay() {
+  const g = newGame(engine, fenFromBoard(state.board, state.stm));
+  if (g.error) {
+    showModeError(`This position cannot be played: ${g.error}.`);
+    return false;
+  }
+  showModeError("");
+  state.play = g;
+  state.sel = null;
+  state.last = null;
+  state.promo = null;
+  return true;
+}
+
+function showModeError(text) {
+  const el = $("moderr");
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+function setMode(mode) {
+  if (mode === "play") {
+    const bad = problem(state.board);
+    if (bad) return showModeError(bad);
+    if (!startPlay()) return;
+  } else {
+    state.play = null;
+    state.sel = null;
+    state.last = null;
+    state.promo = null;
+  }
+  state.mode = mode;
+  state.picked = null;
+  document.body.classList.toggle("play", mode === "play");
+  $("mode-setup").setAttribute("aria-pressed", String(mode === "setup"));
+  $("mode-play").setAttribute("aria-pressed", String(mode === "play"));
+  $("stm").disabled = mode === "play";
+  $("clear").disabled = mode === "play";
+  $("playbar").hidden = mode !== "play";
+  renderBoard();
+  renderPlaybar();
+  classify();
+}
+
+/** Put the position of the game on the board, after a move or a take-back. */
+function syncFromPlay() {
+  const g = state.play;
+  const p = boardFromFen(current(g).fen);
+  state.board = p.board;
+  state.stm = p.stm;
+  $("stm").value = p.stm;
+  const last = g.moves[g.moves.length - 1];
+  state.last = last ? { from: last.from, to: last.to } : null;
+  state.sel = null;
+  state.promo = null;
+  changed();
+  renderPlaybar();
+}
+
+function doMove(m) {
+  state.play = play(engine, state.play, m);
+  syncFromPlay();
+}
+
+function playClick(idx) {
+  const g = state.play;
+  if (!g || outcome(g).over) return;
+  if (state.sel !== null) {
+    const choices = movesFrom(g, state.sel).filter((m) => m.to === idx);
+    if (choices.length === 1) return doMove(choices[0]);
+    if (choices.length > 1) {
+      state.promo = choices; // the same squares, one move per piece to promote to
+      renderBoard();
+      return renderPlaybar();
+    }
+  }
+  state.promo = null;
+  state.sel = idx !== state.sel && movesFrom(g, idx).length ? idx : null;
+  renderBoard();
+  renderPlaybar();
+}
+
+function renderPlaybar() {
+  const g = state.play;
+  if (state.mode !== "play" || !g) return;
+  const o = outcome(g);
+  const el = $("pstatus");
+  el.textContent = o.text;
+  el.className = `pstatus${o.over ? " over" : current(g).check ? " check" : ""}`;
+  $("undo").disabled = !g.moves.length;
+  $("restart").disabled = !g.moves.length;
+  $("plist").innerHTML = notation(g)
+    .map((r) => `<li><span class="no">${r.no}.</span> <span>${r.white === null ? "\u2026" : esc(r.white)}</span> <span>${r.black === null ? "" : esc(r.black)}</span></li>`)
+    .join("");
+  const promo = $("promo");
+  promo.hidden = !state.promo;
+  if (state.promo) {
+    const white = state.stm === "w";
+    const letter = { 5: "Q", 4: "R", 3: "B", 2: "N" };
+    promo.innerHTML =
+      `<span>Promote to</span>` +
+      state.promo
+        .map((m, i) => `<button type="button" class="tool" data-promo="${i}" title="${esc(m.san)}">${pieceImg(white ? letter[m.promo] : letter[m.promo].toLowerCase())}</button>`)
+        .join("");
+  }
+}
+
+$("mode-setup").addEventListener("click", () => state.mode !== "setup" && setMode("setup"));
+$("mode-play").addEventListener("click", () => state.mode !== "play" && setMode("play"));
+$("undo").addEventListener("click", () => {
+  state.play = undo(state.play);
+  syncFromPlay();
+});
+$("restart").addEventListener("click", () => {
+  state.play = newGame(engine, state.play.positions[0].fen);
+  syncFromPlay();
+});
+$("editfrom").addEventListener("click", () => setMode("setup"));
+$("promo").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-promo]");
+  if (b && state.promo) doMove(state.promo[Number(b.dataset.promo)]);
+});
 
 // ---------- start ----------
 

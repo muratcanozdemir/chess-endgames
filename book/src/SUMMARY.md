@@ -10,6 +10,7 @@
   - [Features](concepts/features.md)
   - [Position classes](concepts/classes.md)
   - [Named positions](concepts/named-positions.md)
+  - [Playing a position](concepts/playing.md)
 - [Reference](reference/index.md)
   - [Pipeline CLI](reference/pipeline-cli.md)
   - [Data format](reference/data-format.md)

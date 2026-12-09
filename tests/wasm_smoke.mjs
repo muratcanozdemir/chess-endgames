@@ -7,6 +7,7 @@ import { miniBoardHtml } from "../web/js/mini.js";
 import {
   PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
 } from "../web/js/insight.js";
+import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove } from "../web/js/play.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
@@ -176,3 +177,48 @@ assert.equal(patternStat(undefined, "lucena"), null); // older data has no patte
 assert.equal(patternStat([{ name: "lucena", games: 5 }], "lucena").games, 5);
 
 console.log("wasm smoke ok", a.version, a.signature);
+
+// ---- playing a position out (rules from the WASM module) ----
+{
+  const pick = (g, san) => current(g).moves.find((m) => m.san === san);
+  const step = (g, san) => {
+    const m = pick(g, san);
+    assert.ok(m, `${san} is not legal in ${current(g).fen}: ${current(g).moves.map((x) => x.san)}`);
+    return play(e, g, m);
+  };
+  // Rejected positions say why.
+  assert.match(newGame(e, "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1").error, /just moved/);
+  // Legal moves only: a king cannot step next to the other king.
+  let g = newGame(e, "8/8/8/8/8/5k2/8/4K2R w - - 0 1");
+  assert.ok(!pick(g, "Kf2") && pick(g, "Rh3+") && sideToMove(g) === "w");
+  assert.equal(movesFrom(g, 4).length, 3); // Kd1, Kd2 and Kf1; e2 and f2 touch the black king
+  // A scripted mate: ladder with two rooks.
+  g = newGame(e, "6k1/8/8/8/8/8/R7/1R4K1 w - - 0 1");
+  for (const san of ["Ra7", "Kh8", "Rb8#"]) g = step(g, san);
+  assert.equal(outcome(g).over, true);
+  assert.equal(outcome(g).result, "white");
+  assert.match(outcome(g).text, /Checkmate\. White wins/);
+  assert.deepEqual(notation(g).map((r) => [r.no, r.white, r.black]), [[1, "Ra7", "Kh8"], [2, "Rb8#", null]]);
+  // Undo takes a move back, and does nothing at the start.
+  assert.equal(undo(g).moves.length, 2);
+  assert.equal(undo(newGame(e, "6k1/8/8/8/8/8/R7/1R4K1 w - - 0 1")).moves.length, 0);
+  // Stalemate and insufficient material end the game as draws.
+  assert.equal(outcome(newGame(e, "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")).result, "draw");
+  assert.match(outcome(newGame(e, "8/8/8/4k3/8/8/8/KB6 w - - 0 1")).text, /enough material/);
+  // Promotion: four choices on the same squares, notated with the piece.
+  g = newGame(e, "8/4P1k1/8/8/8/8/8/K7 w - - 0 1");
+  const promos = movesFrom(g, 52).filter((m) => m.to === 60).map((m) => m.san).sort();
+  assert.deepEqual(promos, ["e8=B", "e8=N+", "e8=Q", "e8=R"]);
+  // Threefold repetition: shuffle the kings back and forth.
+  g = newGame(e, "8/8/8/4k3/8/8/8/R3K3 w - - 0 1"); // only the kings move
+  for (let i = 0; i < 2; i++) for (const san of ["Kd1", "Kd5", "Ke1", "Ke5"]) g = step(g, san);
+  assert.equal(occurrences(g), 3);
+  assert.match(outcome(g).text, /three times/);
+  // The 50-move clock comes from the FEN.
+  assert.match(outcome(newGame(e, "8/8/8/4k3/8/8/4P3/K7 w - - 100 70")).text, /50 moves/);
+  // Notation starting with Black to move numbers the first move with a black entry only.
+  g = newGame(e, "4k3/8/8/8/8/8/4P3/4K3 b - - 0 7");
+  g = step(step(g, "Kd8"), "e3");
+  assert.deepEqual(notation(g).map((r) => [r.no, r.white, r.black]), [[7, null, "Kd8"], [8, "e3", null]]);
+  console.log("play ok");
+}

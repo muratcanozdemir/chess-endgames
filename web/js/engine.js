@@ -18,5 +18,19 @@ export async function loadEngine(source) {
       const out = new Uint8Array(x.memory.buffer, x.result_ptr(), x.result_len());
       return JSON.parse(dec.decode(out));
     },
+    /**
+     * The rules for a position: `{ok, fen, check, status, moves:[{from,to,promo,san,fen}]}`.
+     * `status` is ongoing, checkmate, stalemate, insufficient or fifty. Each move carries the
+     * position after it, so playing a move is just taking its `fen`.
+     */
+    legal(fen) {
+      const b = enc.encode(fen);
+      const p = x.alloc(b.length);
+      new Uint8Array(x.memory.buffer, p, b.length).set(b);
+      x.legal(p, b.length);
+      x.dealloc(p, b.length);
+      const out = new Uint8Array(x.memory.buffer, x.result_ptr(), x.result_len());
+      return JSON.parse(dec.decode(out));
+    },
   };
 }
