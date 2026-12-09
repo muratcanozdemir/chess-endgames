@@ -31,6 +31,27 @@
     </div>
 
     <details>
+      <summary>How does this work?</summary>
+      <ol>
+        <li><b>Your board becomes a class.</b> The position is reduced to a canonical form
+          (mirrors, rotations and the colour swap that cannot change the result), then described by
+          13 structural features: king distance, opposition, pawn rank and file type, the rule of the
+          square and so on. Piece set + features = a <i>position class</i>. This runs in your
+          browser as WebAssembly (Rust), the same code that built the data.</li>
+        <li><b>The dataset was built offline.</b> For each game by strong players (Lichess
+          broadcasts) we took the <i>first position with few enough pieces</i>, looked up the exact
+          result in the Syzygy tablebase, and filed the game under its class together with how the
+          player to move actually scored.</li>
+        <li><b>The page shows that table for your class</b>: per tablebase verdict (loss, draw,
+          win for the side to move), the share of games that were lost, drawn or won.</li>
+      </ol>
+      <p><small>What it is not: the tablebase verdict shown is the one for the positions in the
+        dataset, not a live lookup of your exact position. If no game reached your exact class, the
+        page falls back to all games with the same piece set <i>and the same side to move</i>.
+        Who is on move changes the verdict, so it changes the numbers. Positions with castling rights are not supported.</small></p>
+    </details>
+
+    <details>
       <summary>Advanced: paste or copy a FEN</summary>
       <p><input id="fen" size="60" aria-label="FEN" spellcheck="false"></p>
     </details>
