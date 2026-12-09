@@ -9,6 +9,7 @@ import {
 } from "../web/js/insight.js";
 import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove, uciOf, squareUci, positionCommand, moveFromUci } from "../web/js/play.js";
 import { LEVELS, usableMove } from "../web/js/opponent.js";
+import { TABS, nextTab, tabFromHash } from "../web/js/tabs.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
@@ -256,4 +257,25 @@ console.log("wasm smoke ok", a.version, a.signature);
   assert.equal(sourceLink("https://evil.example/https://lichess.org/"), null);
   assert.equal(sourceLink(undefined), null);
   console.log("library ok");
+}
+
+// Tabs: keyboard movement follows the ARIA pattern and skips a hidden tab.
+{
+  assert.deepEqual(TABS, ["game", "catalog", "history"]);
+  const all = TABS;
+  assert.equal(nextTab(all, "game", "ArrowRight"), "catalog");
+  assert.equal(nextTab(all, "history", "ArrowRight"), "game"); // wraps
+  assert.equal(nextTab(all, "game", "ArrowLeft"), "history"); // wraps
+  assert.equal(nextTab(all, "catalog", "Home"), "game");
+  assert.equal(nextTab(all, "game", "End"), "history");
+  const noLibrary = ["game", "catalog"];
+  assert.equal(nextTab(noLibrary, "catalog", "ArrowRight"), "game");
+  assert.equal(nextTab(noLibrary, "game", "End"), "catalog");
+  assert.equal(nextTab(all, "game", "a"), null);
+  assert.equal(nextTab(noLibrary, "history", "ArrowRight"), null); // not shown
+  assert.equal(tabFromHash("#catalog"), "catalog");
+  assert.equal(tabFromHash("#history"), "history");
+  assert.equal(tabFromHash(""), "game");
+  assert.equal(tabFromHash("#nonsense"), "game");
+  console.log("tabs ok");
 }
