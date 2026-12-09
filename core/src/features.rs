@@ -2,7 +2,7 @@
 //! versioned: [`FEATURE_VERSION`] changes whenever the spec string below changes, and the
 //! pipeline writes it to the manifest so the browser can refuse mismatched data.
 
-use crate::{is_black, role, Canon, KING, PAWN};
+use crate::{is_black, role, Canon, Pos, KING, PAWN};
 
 /// Bump the version tag when the meaning of any feature or band changes.
 const SPEC: &str = "canon-v1;feat-v1;\
@@ -106,9 +106,9 @@ fn file_type(f: i32) -> i8 {
 }
 
 /// Most advanced pawn of a colour as `(file, rank_from_own_side 1..=6, board_rank)`.
-fn advanced_pawn(c: &Canon, black: bool) -> Option<(i32, i32, i32)> {
+fn advanced_pawn(pos: &Pos, black: bool) -> Option<(i32, i32, i32)> {
     let mut best: Option<(i32, i32, i32)> = None;
-    for (i, &p) in c.pos.sq.iter().enumerate() {
+    for (i, &p) in pos.sq.iter().enumerate() {
         if role(p) == PAWN && is_black(p) == black {
             let (f, r) = ((i % 8) as i32, (i / 8) as i32);
             let rel = if black { 7 - r } else { r };
@@ -120,9 +120,9 @@ fn advanced_pawn(c: &Canon, black: bool) -> Option<(i32, i32, i32)> {
     best
 }
 
-fn king(c: &Canon, black: bool) -> (i32, i32) {
+fn king(pos: &Pos, black: bool) -> (i32, i32) {
     let want = KING | if black { crate::BLACK } else { 0 };
-    let i = c.pos.sq.iter().position(|&p| p == want).expect("validated");
+    let i = pos.sq.iter().position(|&p| p == want).expect("validated");
     ((i % 8) as i32, (i / 8) as i32)
 }
 
@@ -134,23 +134,108 @@ fn square_rule(
     defender: (i32, i32),
     defender_to_move: bool,
 ) -> i8 {
-    let Some((f, rel, _)) = pawn else { return 0 };
+    match square_info(pawn, black_pawn, defender, defender_to_move) {
+        None => 0,
+        Some(s) if s.caught => 2,
+        Some(_) => 1,
+    }
+}
+
+/// The numbers behind the rule of the square for one pawn.
+struct SquareInfo {
+    promo: (i32, i32),
+    /// Moves the pawn needs to promote (the double step counts from the 2nd rank).
+    steps: i32,
+    /// The defending king catches the pawn if it is within this many squares of `promo`.
+    reach: i32,
+    caught: bool,
+}
+
+fn square_info(
+    pawn: Option<(i32, i32, i32)>,
+    black_pawn: bool,
+    defender: (i32, i32),
+    defender_to_move: bool,
+) -> Option<SquareInfo> {
+    let (f, rel, _) = pawn?;
     let promo = (f, if black_pawn { 0 } else { 7 });
-    // Moves the pawn needs to promote (double step from the 2nd rank).
-    let d = if rel == 1 { 5 } else { 7 - rel };
-    let reach = d + i32::from(defender_to_move);
-    if cheb(defender, promo) <= reach {
-        2
-    } else {
-        1
+    let steps = if rel == 1 { 5 } else { 7 - rel };
+    let reach = steps + i32::from(defender_to_move);
+    Some(SquareInfo {
+        promo,
+        steps,
+        reach,
+        caught: cheb(defender, promo) <= reach,
+    })
+}
+
+/// The rule of the square for one pawn, on the position exactly as given (not canonical).
+/// Squares are indices `rank * 8 + file` with a1 = 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PawnView {
+    /// The most advanced pawn of its colour: the one the class features describe.
+    pub sq: u8,
+    pub black: bool,
+    pub promo: u8,
+    /// Moves the pawn needs to promote.
+    pub steps: u8,
+    /// A defending king within this many squares of `promo` catches the pawn.
+    pub reach: u8,
+    /// The defending king is inside the square.
+    pub caught: bool,
+}
+
+/// Facts about a position that the page draws on the board.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explain {
+    pub pawns: Vec<PawnView>,
+    /// White king and black king squares.
+    pub kings: [u8; 2],
+    /// Squares between the kings, counted in king moves.
+    pub king_dist: u8,
+    /// Both file and rank distances between the kings are even (the opposition pattern).
+    pub opposition: bool,
+}
+
+/// Describe `pos` for the board overlays. Uses the same helpers as [`features`], so the two
+/// never disagree.
+pub fn explain(pos: &Pos) -> Explain {
+    let wk = king(pos, false);
+    let bk = king(pos, true);
+    let idx = |(f, r): (i32, i32)| (r * 8 + f) as u8;
+    let mut pawns = Vec::new();
+    for black in [false, true] {
+        let pawn = advanced_pawn(pos, black);
+        // The defender is the other king; it is to move when the pawn's side is not.
+        let (defender, defender_to_move) = if black {
+            (wk, pos.white_to_move)
+        } else {
+            (bk, !pos.white_to_move)
+        };
+        if let (Some(p), Some(s)) = (pawn, square_info(pawn, black, defender, defender_to_move)) {
+            pawns.push(PawnView {
+                sq: idx((p.0, p.2)),
+                black,
+                promo: idx(s.promo),
+                steps: s.steps as u8,
+                reach: s.reach as u8,
+                caught: s.caught,
+            });
+        }
+    }
+    Explain {
+        pawns,
+        kings: [idx(wk), idx(bk)],
+        king_dist: cheb(wk, bk) as u8,
+        opposition: (wk.0 - bk.0) % 2 == 0 && (wk.1 - bk.1) % 2 == 0,
     }
 }
 
 pub fn features(c: &Canon) -> Features {
-    let wk = king(c, false);
-    let bk = king(c, true);
-    let wp = advanced_pawn(c, false);
-    let bp = advanced_pawn(c, true);
+    let wk = king(&c.pos, false);
+    let bk = king(&c.pos, true);
+    let wp = advanced_pawn(&c.pos, false);
+    let bp = advanced_pawn(&c.pos, true);
     let w_to_move = c.pos.white_to_move;
     let opposition = i8::from((wk.0 - bk.0) % 2 == 0 && (wk.1 - bk.1) % 2 == 0);
     let edge = |k: (i32, i32)| k.0.min(7 - k.0).min(k.1).min(7 - k.1) as i8;
@@ -242,6 +327,45 @@ mod tests {
         // Black to move gives the defender one extra tempo: now inside.
         let c = f("8/8/8/4P3/7k/8/8/K7 b - - 0 1");
         assert_eq!(c[7], 2);
+    }
+
+    #[test]
+    fn explain_reports_the_position_as_given_and_agrees_with_the_features() {
+        let ex = |fen: &str| explain(&Pos::from_fen(fen).unwrap());
+        // White pawn e5, black king h8, white to move: the king is inside the square.
+        let a = ex("7k/8/8/4P3/8/8/8/K7 w - - 0 1");
+        assert_eq!(a.pawns.len(), 1);
+        let p = &a.pawns[0];
+        assert_eq!(
+            (p.sq, p.promo, p.steps, p.reach, p.caught, p.black),
+            (36, 60, 3, 3, true, false)
+        );
+        assert_eq!((a.kings, a.king_dist), ([0, 63], 7));
+        // King on h4: outside with white to move, inside when black is to move (extra tempo).
+        let b = ex("8/8/8/4P3/7k/8/8/K7 w - - 0 1");
+        assert!(!b.pawns[0].caught && b.pawns[0].reach == 3);
+        let c = ex("8/8/8/4P3/7k/8/8/K7 b - - 0 1");
+        assert!(c.pawns[0].caught && c.pawns[0].reach == 4);
+        // The same position with colours swapped and the board turned over: black pawn e4,
+        // promotion on e1, same verdict, and `explain` keeps the colours as given.
+        let d = ex("k7/8/8/7K/4p3/8/8/8 b - - 0 1");
+        assert!(d.pawns[0].black && d.pawns[0].promo == 4 && d.pawns[0].sq == 28);
+        assert_eq!(d.pawns[0].caught, b.pawns[0].caught);
+        // A pawn on its 2nd rank needs five moves, not six.
+        assert_eq!(ex("8/8/8/8/8/k7/4P3/K7 w - - 0 1").pawns[0].steps, 5);
+        // Agreement with the class features (white pawn, so no colour swap is involved).
+        for fen in [
+            "7k/8/8/4P3/8/8/8/K7 w - - 0 1",
+            "8/8/8/4P3/7k/8/8/K7 w - - 0 1",
+            "8/8/8/4P3/7k/8/8/K7 b - - 0 1",
+            "8/5k2/8/8/3K4/8/7P/8 w - - 0 1",
+        ] {
+            assert_eq!(ex(fen).pawns[0].caught, f(fen)[7] == 2, "{fen}");
+        }
+        // Opposition parity and no pawns.
+        let e = ex("8/8/8/3k4/8/3K4/8/8 w - - 0 1");
+        assert!(e.pawns.is_empty() && e.opposition && e.king_dist == 2);
+        assert!(!ex("8/8/8/3k4/8/4K3/8/8 w - - 0 1").opposition);
     }
 
     #[test]

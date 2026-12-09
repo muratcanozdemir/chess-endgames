@@ -1,6 +1,8 @@
 // Pure helpers (no DOM) that turn data into words: what a class is, and how one real game
 // compares with the class it belongs to.
 
+import { squareName } from "./board.js";
+
 export const WORD = ["lost", "drew", "won"]; // for the side to move
 export const VERDICT = ["loss", "draw", "win"];
 const SCORE = [0, 0.5, 1];
@@ -77,4 +79,89 @@ export const entryMove = (ex) => Math.floor(ex.entry / 2) + 1;
 export function gameTitle(ex) {
   const who = ex.white && ex.black ? `${ex.white} – ${ex.black}` : "Game";
   return ex.event ? `${who} (${ex.event})` : who;
+}
+
+// ---------- headline: how many points did players give away? ----------
+
+/**
+ * Average score (0 loss, 0.5 draw, 1 win) the tablebase promised the side to move versus the
+ * score players actually got, over the given classes.
+ */
+export function headline(classes) {
+  let n = 0;
+  let promised = 0;
+  let got = 0;
+  for (const c of classes) {
+    n += c.games;
+    promised += c.games * SCORE[c.tb];
+    got += 0.5 * c.human[1] + c.human[2];
+  }
+  if (!n) return null;
+  return { n, promised: promised / n, got: got / n, gap: (got - promised) / n };
+}
+
+/** Words for a headline: a big number plus a sentence. */
+export function headlineText(h) {
+  const pts = Math.round(100 * h.gap);
+  const both = `Players scored ${pct(h.got)} of the points; the tablebase promised ${pct(h.promised)}.`;
+  if (pts === 0) return { tone: "even", big: "\u00B10", unit: "points per 100 games", text: `${both} They matched perfect play.` };
+  const sign = pts < 0 ? "\u2212" : "+";
+  const unit = pts < 0 ? "points per 100 games vs perfect play" : "points per 100 games vs the tablebase";
+  // A gap of one or two points is within what a handful of games can move; do not shout about it.
+  if (Math.abs(pts) <= 2) return { tone: "even", big: `${sign}${Math.abs(pts)}`, unit, text: `${both} Close to perfect play.` };
+  if (pts < 0) return { tone: "lost", big: `${sign}${-pts}`, unit, text: both };
+  return { tone: "gained", big: `${sign}${pts}`, unit, text: `${both} Opponents went wrong more often than the tablebase assumes.` };
+}
+
+// ---------- overlays: what to look at on the board ----------
+
+const file = (i) => i % 8;
+const rank = (i) => Math.floor(i / 8);
+const cheb = (a, b) => Math.max(Math.abs(file(a) - file(b)), Math.abs(rank(a) - rank(b)));
+
+/**
+ * Which squares to tint and where to draw the line between the kings, from the `explain` object
+ * the WASM module returns (squares are rank*8+file, a1 = 0). Pure; the page only paints it.
+ * `flipped` says whether Black is at the bottom.
+ */
+export function overlayModel(explain, flipped = false) {
+  const marks = new Map(); // square -> list of css classes
+  const add = (sq, cls) => marks.set(sq, [...(marks.get(sq) ?? []), cls]);
+  for (const p of explain.pawns) {
+    const dir = p.black ? -1 : 1;
+    for (let sq = 0; sq < 64; sq++) if (cheb(sq, p.promo) <= p.reach) add(sq, p.caught ? "zone-caught" : "zone");
+    for (let r = rank(p.sq) + dir; r !== rank(p.promo); r += dir) add(r * 8 + file(p.sq), "path"); // the promotion square has its own mark
+    add(p.promo, "promo");
+  }
+  const centre = (sq) => ({
+    x: (flipped ? 7 - file(sq) : file(sq)) + 0.5,
+    y: (flipped ? rank(sq) : 7 - rank(sq)) + 0.5,
+  });
+  const a = centre(explain.kings[0]);
+  const b = centre(explain.kings[1]);
+  const line = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, label: String(explain.king_dist) };
+  return { marks, line };
+}
+
+const colour = (black) => (black ? "Black" : "White");
+
+/** Plain sentences that say what the overlays on the board mean. */
+export function explainLines(explain, sideToMoveBlack, otherPieces = false) {
+  const out = [];
+  for (const p of explain.pawns) {
+    const defender = colour(!p.black);
+    const tempo = (p.black ? !sideToMoveBlack : sideToMoveBlack) ? " (the defender is on move, which counts as one extra step)" : "";
+    out.push(
+      `${colour(p.black)}'s pawn on ${squareName(p.sq)} needs ${p.steps} move${p.steps === 1 ? "" : "s"} to reach ${squareName(p.promo)}. ` +
+        (p.caught
+          ? `The ${defender} king is inside the shaded square${tempo}, so it can catch the pawn.`
+          : `The ${defender} king is outside the shaded square${tempo}, so the pawn runs.`) +
+        (otherPieces ? " This counts only the kings and the pawn; the other pieces on the board can change it." : ""),
+    );
+  }
+  out.push(
+    `The kings are ${explain.king_dist} step${explain.king_dist === 1 ? "" : "s"} apart` +
+      (explain.opposition ? ", an even distance on both axes: the opposition pattern, where the side that must move usually has to give way." : "."),
+  );
+  return out;
 }

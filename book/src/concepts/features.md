@@ -41,3 +41,25 @@ therefore keyed by a **coarse key** of 9 banded values (`endgames_core::coarse`)
 
 The fine features are still computed (and returned by the WASM module) but shards store only
 the coarse key. The band edges are part of the version hash.
+
+## Explaining a position on the board
+
+The class key looks at a position through the canonical form, which may flip the board and swap
+the colours. To draw something on the board the user actually set up, core also offers
+`explain`, which applies the same helpers (the rule of the square, king distance, opposition
+parity) to the position exactly as given. The WASM module returns it next to the class key, and
+the page paints it:
+
+- blue dots: the path of the most advanced pawn of each colour to its promotion square;
+- a shaded zone: every square within `reach` king steps of the promotion square, where the
+  defending king catches the pawn (the zone turns red when the defending king stands inside it,
+  and `reach` includes the extra step the defender gets when it is on move);
+- a gold outline on the promotion square, and a dashed line between the kings with their distance.
+
+The rule of the square holds for king against pawn. With other pieces on the board the page says
+that the other pieces can change the verdict. `explain` is not part of the class key and does
+not change the feature version.
+
+The headline at the top of the result is the average score the tablebase promised the side to
+move over the matched games, minus the average score those games actually got, in points per 100
+games (a win is 1 point, a draw one half). A gap of one or two points is shown without emphasis.
