@@ -1,14 +1,35 @@
 # Building a dataset
 
-1. Download WDL tables (`3-4-5-wdl`, `6-wdl`, about 68 GiB) into one directory.
-2. Download Lichess broadcast PGNs from <https://database.lichess.org/> (CC BY-SA 4.0).
-3. Run the pipeline (see [Pipeline CLI](reference/pipeline-cli.md)).
-4. Copy `data/manifest.json` and `data/shards/` to `site-data/` in the repository.
-5. Push; the Pages workflow publishes them under `/data/`.
+The published site tracks **only the latest month** of Lichess broadcast games, with positions
+of **up to 5 pieces**. The `Pages` workflow builds it on every deploy and on the 3rd of each
+month (`schedule`), so nothing generated is committed:
 
-Run the pipeline locally: GitHub-hosted runners do not have the disk for the tables.
+1. download the 3-4-5 piece Syzygy WDL tables (about 380 MB, cached by `actions/cache`) and
+   verify their MD5 sums against the published list;
+2. find the newest `lichess_db_broadcast_*.pgn.zst` in `https://database.lichess.org/broadcast/list.txt`;
+3. stream it through `endgames-pipeline --max-pieces 5` into `_site/data/`;
+4. publish `_site/` to GitHub Pages.
+
+## Running it locally
+
+```console
+mkdir -p tablebases && cd tablebases
+# download https://tablebase.lichess.ovh/tables/standard/3-4-5-wdl/*.rtbw
+cd ..
+curl -sSfL https://database.lichess.org/broadcast/lichess_db_broadcast_2026-11.pgn.zst | zstdcat | \
+  cargo run --release -p endgames-pipeline -- \
+    --tb tablebases --max-pieces 5 --out data \
+    --source "Lichess broadcasts 2026-11 (CC BY-SA 4.0)"
+```
+
+Copy `data/manifest.json` and `data/shards/` next to `index.html` under `data/` to try the site.
+
+## Going beyond 5 pieces
+
+6-piece WDL tables are about 68 GiB, so they cannot be built on a hosted runner. Locally,
+repeat `--tb` for both directories (`--tb 3-4-5-wdl --tb 6-wdl`) and use `--max-pieces 6`.
 
 ## Is the dataset big enough?
 
-Count classes with fewer than about 30 games. If most positions sit in such classes, add
-more months or the CC0 Lichess standard games filtered to `--min-elo 2000`.
+One month of broadcasts gives a few thousand endgames, so many classes are small. The page
+says so by falling back to piece-set-wide results (same side to move) when a class is empty.

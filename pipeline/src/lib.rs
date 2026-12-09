@@ -24,10 +24,13 @@ pub trait Oracle {
 pub struct Syzygy(pub shakmaty_syzygy::Tablebase<Chess>);
 
 impl Syzygy {
-    pub fn open(dir: &Path) -> std::io::Result<Self> {
+    /// Load tables from one or more directories (e.g. `3-4-5-wdl` and `6-wdl`).
+    pub fn open(dirs: &[std::path::PathBuf]) -> std::io::Result<Self> {
         let mut tb = shakmaty_syzygy::Tablebase::new();
-        let n = tb.add_directory(dir)?;
-        eprintln!("loaded {n} Syzygy tables from {}", dir.display());
+        for dir in dirs {
+            let n = tb.add_directory(dir)?;
+            eprintln!("loaded {n} Syzygy tables from {}", dir.display());
+        }
         Ok(Syzygy(tb))
     }
 }

@@ -3,13 +3,14 @@
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | push, pull request | `cargo fmt --check`, `clippy -D warnings`, tests, WASM build and Node smoke test |
-| `pages.yml` | push to `main` | builds WASM, rustdoc and this book; assembles one site and deploys to GitHub Pages |
+| `pages.yml` | push to `main`, monthly, manual | builds WASM, rustdoc, this book **and the dataset** (latest broadcast month, up to 5 pieces); deploys to GitHub Pages |
 | `release-please.yml` | push to `main` | opens/updates a release PR from Conventional Commits; on merge tags the release, publishes `endgames-core` and `endgames-pipeline` to crates.io, attaches the pipeline binary |
 
 The deployed site has three parts:
 
 ```text
-/            the web app (index.html, js/, endgames_wasm.wasm, data/)
+/            the web app (index.html, js/, endgames_wasm.wasm)
+/data/       the dataset built in the workflow (manifest.json, shards/)
 /book/       this book
 /api/        rustdoc for all crates
 ```

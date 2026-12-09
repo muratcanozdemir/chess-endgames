@@ -10,9 +10,9 @@ struct Cli {
     /// PGN file, or `-` for stdin (e.g. `zstdcat broadcasts.pgn.zst | endgames-pipeline ... --pgn -`).
     #[arg(long, default_value = "-")]
     pgn: String,
-    /// Directory with Syzygy `.rtbw` tables.
-    #[arg(long)]
-    tb: PathBuf,
+    /// Directory with Syzygy `.rtbw` tables; repeat for several (e.g. 3-4-5-wdl and 6-wdl).
+    #[arg(long, required = true)]
+    tb: Vec<PathBuf>,
     /// Output directory (writes `manifest.json` and `shards/`).
     #[arg(long, default_value = "data")]
     out: PathBuf,

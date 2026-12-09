@@ -3,6 +3,9 @@ name: Pages
 on:
   push:
     branches: [main]
+  schedule:
+    # Lichess publishes broadcast games monthly; rebuild the dataset from the latest month.
+    - cron: "0 6 3 * *"
   workflow_dispatch:
 
 permissions:
@@ -38,7 +41,45 @@ jobs:
           mkdir -p _site
           cp -r web/* _site/
           cp target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm _site/
-          if [ -f site-data/manifest.json ]; then mkdir -p _site/data && cp -r site-data/* _site/data/; fi
+      - name: Cache Syzygy 3-4-5 piece WDL tables (about 380 MB)
+        id: tables
+        uses: actions/cache@v6
+        with:
+          path: tablebases
+          key: syzygy-345-wdl-v1
+      - name: Download and verify tables
+        if: steps.tables.outputs.cache-hit != 'true'
+        run: |
+          base=https://tablebase.lichess.ovh/tables/standard
+          mkdir -p tablebases
+          curl -sSfL "$base/3-4-5-wdl/" | grep -o 'href="[^"]*\.rtbw"' | sed 's/href="//;s/"//' > tables.list
+          test "$(wc -l < tables.list)" -ge 145
+          (cd tablebases && sed "s#^#$base/3-4-5-wdl/#" ../tables.list | xargs -n1 -P4 curl -sSfLO)
+          curl -sSfL "$base/md5" -o md5.txt
+          python3 - <<'PY'
+          import hashlib, os
+          want = {}
+          for line in open("md5.txt"):
+              parts = line.split()
+              if len(parts) == 2:
+                  want[os.path.basename(parts[1])] = parts[0]
+          bad = []
+          for f in sorted(os.listdir("tablebases")):
+              if f.endswith(".rtbw") and want.get(f) != hashlib.md5(open("tablebases/" + f, "rb").read()).hexdigest():
+                  bad.append(f)
+          if bad:
+              raise SystemExit(f"checksum mismatch: {bad[:5]}")
+          print("tables verified")
+          PY
+      - name: Build dataset from the latest broadcast month (positions up to 5 pieces)
+        run: |
+          url=$(curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -1)
+          month=$(basename "$url" .pgn.zst | sed 's/lichess_db_broadcast_//')
+          echo "building from $url"
+          curl -sSfL "$url" | zstdcat | cargo run --release -p endgames-pipeline -- \
+            --tb tablebases --max-pieces 5 --out _site/data \
+            --source "Lichess broadcasts $month (CC BY-SA 4.0)"
+          du -sh _site/data
       - name: API docs (rustdoc)
         run: |
           cargo doc --workspace --no-deps
