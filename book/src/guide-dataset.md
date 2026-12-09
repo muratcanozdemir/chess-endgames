@@ -26,6 +26,15 @@ cat lichess_db_broadcast_*.pgn.zst | zstdcat | \
 
 Copy `data/manifest.json` and `data/shards/` next to `index.html` under `data/` to try the site.
 
+The *Example positions* dropdown only lists positions that have enough games behind them (a class
+of at least 30). After a rebuild, or if you change the list in `web/js/board.js`, check it against
+the new data:
+
+```console
+cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown
+node tests/presets_check.mjs data
+```
+
 ## Going beyond 5 pieces
 
 6-piece WDL tables are about 68 GiB, so they cannot be built on a hosted runner. Locally,

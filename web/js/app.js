@@ -827,7 +827,14 @@ $("level").addEventListener("change", async (e) => {
 async function init() {
   $("preset").innerHTML =
     '<option value="">Example positions…</option>' +
-    PRESETS.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("");
+    [...new Set(PRESETS.map((p) => p.group))]
+      .map(
+        (g) =>
+          `<optgroup label="${esc(g)}">` +
+          PRESETS.map((p, i) => (p.group === g ? `<option value="${i}">${esc(p.name)}</option>` : "")).join("") +
+          "</optgroup>"
+      )
+      .join("");
   renderPalette();
   renderBoard();
   engine = await loadEngine("endgames_wasm.wasm");

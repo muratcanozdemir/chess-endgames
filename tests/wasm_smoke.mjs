@@ -65,6 +65,11 @@ for (const p of PRESETS) {
   assert.equal(problem(board), null, p.name);
   assert.equal(e.analyze(fenFromBoard(board, stm)).ok, true, p.name);
 }
+// every preset has a group, and no two presets are the same position or have the same name
+assert.ok(PRESETS.length >= 20 && PRESETS.every((p) => p.group && p.name && p.fen));
+assert.equal(new Set(PRESETS.map((p) => p.fen.split(" ").slice(0, 2).join(" "))).size, PRESETS.length);
+assert.equal(new Set(PRESETS.map((p) => p.name)).size, PRESETS.length);
+assert.deepEqual([...new Set(PRESETS.map((p) => p.group))].length, 3);
 assert.equal(describe("KRPvKR"), "Rook + pawn vs rook");
 assert.equal(describe("KPvK"), "Pawn vs king");
 assert.equal(describe("KBNvK"), "Bishop + knight vs king");
