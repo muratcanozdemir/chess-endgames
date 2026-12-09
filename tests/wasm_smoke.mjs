@@ -26,6 +26,13 @@ const agg = byTablebase([
   { tb: 1, games: 1, human: [0, 1, 0], example_fen: "c" },
 ]);
 assert.deepEqual(agg.map((r) => [r.tablebase, r.games, r.losses, r.draws, r.wins]), [["win", 5, 1, 1, 3], ["draw", 1, 0, 1, 0]]);
+const two = [
+  { features: [0, 1], tb: 2, games: 4, human: [0, 0, 4], example_fen: "a" },
+  { features: [1, 1], tb: 0, games: 3, human: [3, 0, 0], example_fen: "b" },
+];
+assert.deepEqual(byTablebase(two, 0).map((r) => [r.tablebase, r.games]), [["win", 4]]);
+assert.deepEqual(byTablebase(two, 1).map((r) => [r.tablebase, r.games]), [["loss", 3]]);
+assert.equal(byTablebase(two).length, 2); // no stm filter: both
 // board logic
 for (const p of PRESETS) {
   const { board, stm } = boardFromFen(p.fen);
