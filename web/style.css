@@ -87,3 +87,9 @@ h3{margin:1.2rem 0 .3rem}
 .key .sw.promo{outline:2px solid #f1c40f;outline-offset:-2px;background:#fff}
 .key .dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;background:#2980b9;vertical-align:-.05em;margin-right:.15em}
 .headline.even{background:#f1f3f5}
+
+/* named positions */
+.pat{background:#eef6fb;border-left:4px solid #2980b9;padding:.5rem .8rem;margin:.6rem 0;border-radius:3px}
+.pat p{margin:.3rem 0;font-size:.92rem}
+.textbook{color:#1b4f72;font-weight:600;font-size:.9rem}
+#named h3{margin-top:1rem}

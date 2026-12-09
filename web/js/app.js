@@ -6,7 +6,7 @@ import {
 import { miniBoardHtml } from "./mini.js";
 import {
   VERDICT, WORD, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
-  headline, headlineText, overlayModel, explainLines,
+  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat,
 } from "./insight.js";
 
 const DATA_FORMAT = 2;
@@ -118,6 +118,43 @@ function bar(l, d, w, marker = null) {
 const EXPLAIN_KEY =
   `<p class="key"><span class="sw zone"></span> shaded square (red when the defending king is inside it) \u00B7 ` +
   `<span class="dot"></span> the pawn's path \u00B7 <span class="sw promo"></span> promotion square \u00B7 dashed line: distance between the kings</p>`;
+/** A box that names the textbook position the board shows, with how real games went from it. */
+function patternBox(found) {
+  let html = "";
+  for (const f of found ?? []) {
+    const info = PATTERN_INFO[f.name];
+    if (!info) continue;
+    const stat = patternStat(manifest?.patterns, f.name);
+    const pawnSide = f.attacker_black ? "Black" : "White";
+    html +=
+      `<div class="pat"><b>${esc(info.title)}</b> <span class="textbook">${esc(info.textbook)}</span><p>${esc(info.idea)}</p>` +
+      (stat
+        ? `<p class="hint">${stat.games} real games reached this position (counted the first time each game did). The tablebase agrees with the textbook in ${pct(stat.tb_agreement)} of them. ` +
+          `How ${pawnSide}, the side with the pawn, did:</p>${bar(stat.human[0], stat.human[1], stat.human[2])}`
+        : "") +
+      `</div>`;
+  }
+  return html;
+}
+
+function renderNamed() {
+  let h = "";
+  for (const [name, info] of Object.entries(PATTERN_INFO)) {
+    const stat = patternStat(manifest.patterns, name);
+    if (!stat) continue;
+    const shown = stat.examples.slice(0, 4);
+    h +=
+      `<div class="crow">${miniBoardHtml(stat.examples[0].fen)}<div class="cbody">` +
+      `<div><b>${esc(info.title)}</b> <span class="textbook">${esc(info.textbook)}</span></div>` +
+      `<div><small>${stat.games} games \u00B7 the tablebase agrees with the textbook in ${pct(stat.tb_agreement)}</small></div>` +
+      `<p class="hint">${esc(info.idea)}</p>${bar(stat.human[0], stat.human[1], stat.human[2])}` +
+      `<small class="hint">How the side with the pawn did.</small>` +
+      `<div class="exs">${shown.map((ex, i) => `<button type="button" data-pat="${name}" data-ex="${i}">\u25B6 ${esc(gameTitle(ex))} \u2013 ${WORD[ex.human]}</button>`).join("")}</div>` +
+      `</div></div>`;
+  }
+  $("named").innerHTML = h ? `<h3>Named positions</h3><p class="hint">Textbook rook endings, found in the games and checked against the tablebase.</p>${h}` : "";
+}
+
 const placement = (fen) => fen.split(" ").slice(0, 2).join(" ");
 const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://lichess.org/") ? u : null);
 
@@ -144,7 +181,7 @@ function gameCallout(game, found, side) {
   const url = safeUrl(game.ex.url);
   return (
     `<div class="callout"><b>${esc(gameTitle(game.ex))}</b><br>` +
-    `The endgame began at move ${entryMove(game.ex)}. The tablebase says <b>${c.verdict}</b> for ${side}; ` +
+    `${game.pattern ? "This position was reached at move" : "The endgame began at move"} ${entryMove(game.ex)}. The tablebase says <b>${c.verdict}</b> for ${side}; ` +
     `${side} actually <b>${c.result}</b>, ${verdictText}.${sameText}` +
     (game.ex.flagged ? " A mistake was marked later in this endgame." : "") +
     (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess</a>` : "") +
@@ -188,7 +225,8 @@ async function classify() {
     why = `<ul class="why">${explainLines(a.explain, state.stm === "b", state.board.some((p) => p && !"KPkp".includes(p))).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     if (a.explain.pawns.length) why += EXPLAIN_KEY;
   }
-  html = head + why; // what the early returns below show
+  const named = patternBox(a.patterns);
+  html = head + named + why; // what the early returns below show
   if (!manifest) return setStatus(html + "<p>The position is understood. No game data is published yet.</p>");
   const pieces = state.board.filter(Boolean).length;
   if (manifest.max_pieces && pieces > manifest.max_pieces) {
@@ -208,6 +246,7 @@ async function classify() {
     // A loaded real game comes first, then the headline, then what the board shows, then the details.
     html = head;
     if (state.game) html += gameCallout(state.game, found, side);
+    html += named;
     const h = headline(found.classes);
     if (h) {
       const t = headlineText(h);
@@ -305,6 +344,13 @@ $("sets").addEventListener("click", (e) => {
   }
   const card = e.target.closest(".card[data-set]");
   if (card) openSet(card.dataset.set);
+});
+$("named").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-pat]");
+  if (!b) return;
+  const stat = patternStat(manifest.patterns, b.dataset.pat);
+  const ex = stat?.examples[Number(b.dataset.ex)];
+  if (ex) showGame({ ex, tb: ex.tb, pattern: b.dataset.pat });
 });
 $("classes").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-cls]");
@@ -424,6 +470,7 @@ async function init() {
     const games = manifest.shards.reduce((n, s) => n + s.games, 0);
     $("dataset").textContent = `${manifest.shards.length} piece sets, ${games} games · ${manifest.sources.join(", ")}`;
     renderSets();
+    renderNamed();
   } catch (e) {
     manifest = undefined;
     $("dataset").textContent = "no dataset available";

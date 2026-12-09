@@ -11,11 +11,13 @@
 //! must compute byte-identical keys.
 
 mod features;
+mod patterns;
 
 pub use features::{
     coarse, explain, features, Coarse, Explain, Features, PawnView, COARSE_NAMES, FEATURE_NAMES,
     FEATURE_VERSION,
 };
+pub use patterns::{patterns, Found, Pattern};
 
 /// Piece roles. Codes: P=1 N=2 B=3 R=4 Q=5 K=6; black adds [`BLACK`].
 pub const PAWN: u8 = 1;

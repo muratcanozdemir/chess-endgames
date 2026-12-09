@@ -11,12 +11,16 @@
 //! canonical one, so the page can draw it on the board: the most advanced pawn of each colour
 //! (`sq`, `promo`, `steps`, `reach`, `caught`), the king squares and their distance, and the
 //! opposition parity. Squares are `rank * 8 + file` with a1 = 0. Everything else in the
-//! document is invariant under the symmetries the class key ignores; `explain` is not.
+//! document is invariant under the symmetries the class key ignores; `explain` is not. The same
+//! holds for `patterns`: the named rook-ending positions (Lucena, Philidor, Vančura) the position
+//! is an instance of, each with `attacker_black` (which side has the pawn).
 //!
 //! The same [`analyze_json`] function is unit-tested natively, so the browser and the
 //! offline pipeline share one code path.
 
-use endgames_core::{canonicalize, coarse, explain, features, Error, Pos, FEATURE_VERSION};
+use endgames_core::{
+    canonicalize, coarse, explain, features, patterns, Error, Pos, FEATURE_VERSION,
+};
 
 /// Analyse a FEN and return the JSON document described in the crate docs.
 pub fn analyze_json(fen: &str) -> (bool, String) {
@@ -46,10 +50,22 @@ pub fn analyze_json(fen: &str) -> (bool, String) {
                 })
                 .collect::<Vec<_>>()
                 .join(",");
+            // Named positions (Lucena, Philidor, Vancura) the position is an instance of.
+            let named = patterns(&pos)
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{{\"name\":\"{}\",\"attacker_black\":{}}}",
+                        f.pattern.name(),
+                        f.attacker_black
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
             (
                 true,
                 format!(
-                    "{{\"ok\":true,\"signature\":\"{}\",\"features\":[{}],\"coarse\":[{}],\"swapped\":{},\"explain\":{{\"pawns\":[{}],\"kings\":[{},{}],\"king_dist\":{},\"opposition\":{}}},\"key\":\"{}\",\"version\":\"{:016x}\"}}",
+                    "{{\"ok\":true,\"signature\":\"{}\",\"features\":[{}],\"coarse\":[{}],\"swapped\":{},\"explain\":{{\"pawns\":[{}],\"kings\":[{},{}],\"king_dist\":{},\"opposition\":{}}},\"patterns\":[{}],\"key\":\"{}\",\"version\":\"{:016x}\"}}",
                     c.signature,
                     list(&f),
                     list(&coarse(&f)),
@@ -59,6 +75,7 @@ pub fn analyze_json(fen: &str) -> (bool, String) {
                     ex.kings[1],
                     ex.king_dist,
                     ex.opposition,
+                    named,
                     key,
                     FEATURE_VERSION
                 ),
@@ -159,6 +176,23 @@ mod tests {
     }
 
     #[test]
+    fn names_the_textbook_positions() {
+        // Lucena diagram, and its colour-swapped, turned-over twin.
+        let (_, a) = analyze_json("1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1");
+        assert!(
+            a.contains("\"patterns\":[{\"name\":\"lucena\",\"attacker_black\":false}]"),
+            "{a}"
+        );
+        let (_, b) = analyze_json("2r5/R7/8/8/8/8/1p6/1k1K4 b - - 0 1");
+        assert!(
+            b.contains("\"patterns\":[{\"name\":\"lucena\",\"attacker_black\":true}]"),
+            "{b}"
+        );
+        // Colours swapped: the class is the same (so is the swap flag logic), the naming is not.
+        assert!(a.contains("\"signature\":\"KRPvKR\"") && b.contains("\"signature\":\"KRPvKR\""));
+    }
+
+    #[test]
     fn symmetric_inputs_give_identical_class_json() {
         let a = analyze_json("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
         // Same position mirrored a<->h.
@@ -177,6 +211,8 @@ mod tests {
             j.contains("\"explain\":{\"pawns\":[{\"sq\":36,\"black\":false,\"promo\":60,\"steps\":3,\"reach\":3,\"caught\":true}],\"kings\":[0,63],\"king_dist\":7,\"opposition\":false}"),
             "{j}"
         );
+        // No named position here: an empty list.
+        assert!(j.contains("\"patterns\":[]"), "{j}");
         // No pawns: an empty list.
         let (_, k) = analyze_json("8/8/8/3k4/8/3K4/8/8 w - - 0 1");
         assert!(

@@ -9,6 +9,7 @@
   - [Canonical form](concepts/canonical-form.md)
   - [Features](concepts/features.md)
   - [Position classes](concepts/classes.md)
+  - [Named positions](concepts/named-positions.md)
 - [Reference](reference/index.md)
   - [Pipeline CLI](reference/pipeline-cli.md)
   - [Data format](reference/data-format.md)
