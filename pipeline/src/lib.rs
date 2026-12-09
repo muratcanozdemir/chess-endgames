@@ -143,6 +143,58 @@ pub struct Example {
     pub entry: usize,
     /// A move played after `fen` carries a `?` or `??` annotation.
     pub flagged: bool,
+    /// The rest of the game from `fen` to its end, in move notation with move numbers, annotation
+    /// glyphs and human commentary, ending with the result (see [`continuation`]).
+    pub moves: String,
+}
+
+/// The game from ply `from` (plies already played) to the end as text, e.g.
+/// `74... Kg7 75. Rd8?! {a slip} 1-0`. Annotation glyphs and plain commentary are kept; the
+/// machine tags that Lichess writes in comments (`[%clk ...]`, `[%eval ...]`) are left out
+/// because they are noise here and would dominate the size of the data.
+pub fn continuation(game: &Game, from: usize) -> String {
+    let mut out = String::new();
+    for (i, m) in game.moves.iter().enumerate().skip(from) {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        if i % 2 == 0 {
+            out.push_str(&format!("{}. ", i / 2 + 1));
+        } else if i == from {
+            out.push_str(&format!("{}... ", i / 2 + 1));
+        }
+        out.push_str(&m.san);
+        out.push_str(&m.glyph);
+        let text = plain_comment(&m.comment);
+        if !text.is_empty() {
+            out.push_str(&format!(" {{{text}}}"));
+        }
+    }
+    if !game.result.is_empty() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&game.result);
+    }
+    out
+}
+
+/// A PGN comment without its `[%command ...]` tags.
+fn plain_comment(comment: &str) -> String {
+    let mut text = String::new();
+    let mut rest = comment;
+    while let Some(i) = rest.find("[%") {
+        text.push_str(&rest[..i]);
+        rest = match rest[i..].find(']') {
+            Some(j) => &rest[i + j + 1..],
+            None => "",
+        };
+    }
+    text.push_str(rest);
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(['{', '}'], "")
 }
 
 /// Examples kept per class.
@@ -281,6 +333,7 @@ impl Builder {
             human,
             entry,
             flagged,
+            moves: continuation(game, entry),
         };
         class.examples.push(example.clone());
         let tb = class.tb;
@@ -319,6 +372,7 @@ impl Builder {
                         human,
                         entry: ply,
                         flagged: game.moves[ply..].iter().any(|m| m.is_error()),
+                        moves: continuation(game, ply),
                     };
                     for f in found {
                         seen.push(f.pattern);
@@ -514,6 +568,34 @@ use CastlingMode as _;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn continuation_numbers_moves_and_keeps_glyphs_and_commentary() {
+        let mv = |san: &str, glyph: &str, comment: &str| pgn::MoveRec {
+            san: san.into(),
+            glyph: glyph.into(),
+            comment: comment.into(),
+        };
+        let game = Game {
+            result: "0-1".into(),
+            moves: vec![
+                mv("e4", "", "[%clk 0:03:00]"),
+                mv("e5", "", ""),
+                mv("Rd8", "?!", "[%eval 0.3] a slip [%clk 0:01:00]"),
+                mv("Kg7", "", ""),
+                mv("Rd7", "??", "{odd}"),
+            ],
+            ..Game::default()
+        };
+        // From black's move: the number carries three dots; clock and eval tags are left out.
+        assert_eq!(continuation(&game, 3), "2... Kg7 3. Rd7?? {odd} 0-1");
+        assert_eq!(
+            continuation(&game, 2),
+            "2. Rd8?! {a slip} Kg7 3. Rd7?? {odd} 0-1"
+        );
+        // Past the end: only the result.
+        assert_eq!(continuation(&game, 5), "0-1");
+    }
+
     use super::*;
 
     struct Fixed(Option<Wdl3>);
@@ -700,6 +782,7 @@ mod tests {
             human,
             entry: 0,
             flagged: false,
+            moves: String::new(),
         };
         let lucena_w = "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1"; // attacker (White) to move
         let lucena_b = "1K1k4/1P6/8/8/8/8/r7/2R5 b - - 0 1"; // defender to move

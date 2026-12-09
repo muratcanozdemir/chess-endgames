@@ -9,16 +9,16 @@
 <body>
   <main>
     <h1>Endgame position classes</h1>
-    <p>Set up an endgame, and see how strong players actually scored from similar positions
-       next to what the tablebase says. Pick an example, or build your own: choose a piece
-       and click a square, or drag pieces around.</p>
+    <p class="lede">See how strong players actually scored from positions like yours, next to what the
+       tablebase says. Pick an example or a real game, or build a position yourself.</p>
 
     <div class="controls">
       <select id="preset" aria-label="Example positions"></select>
       <label>Side to move
         <select id="stm"><option value="w">White</option><option value="b">Black</option></select>
       </label>
-      <label class="chk"><input type="checkbox" id="explain" checked> Explain the position</label>
+      <label class="chk"><input type="checkbox" id="explain" checked> Mark the board</label>
+      <span class="spacer"></span>
       <button id="flip" type="button">Flip board</button>
       <button id="clear" type="button">Clear</button>
     </div>
@@ -33,8 +33,8 @@
 
     <section id="browse">
       <h2>Browse real endgames</h2>
-      <p>Pick a type of endgame to see its most common classes and real games from recent
-         months of strong-player play. Load any game on the board to compare it with its class.</p>
+      <p class="lede">Pick a type of endgame to see its most common classes and real games.
+         Load any game on the board to compare it with its class.</p>
       <div id="named"></div>
       <div id="sets" class="cards"></div>
       <div id="classes"></div>

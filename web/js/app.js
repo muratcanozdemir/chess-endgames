@@ -5,8 +5,8 @@ import {
 } from "./board.js";
 import { miniBoardHtml } from "./mini.js";
 import {
-  VERDICT, WORD, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
-  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat,
+  VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
+  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml,
 } from "./insight.js";
 
 const DATA_FORMAT = 2;
@@ -105,7 +105,7 @@ function bar(l, d, w, marker = null) {
   let mk = "";
   if (marker !== null) {
     const centre = [l / 2, l + d / 2, l + d + w / 2][marker];
-    mk = `<span class="mk" style="left:${(100 * centre) / n}%" title="this game">▲</span>`;
+    mk = `<span class="mk spoil" style="left:${(100 * centre) / n}%" title="this game">▲</span>`;
   }
   return (
     `<div class="barwrap"><div class="bar" role="img" aria-label="lost ${p(l)}%, drew ${p(d)}%, won ${p(w)}%">` +
@@ -127,12 +127,13 @@ function patternBox(found) {
     const stat = patternStat(manifest?.patterns, f.name);
     const pawnSide = f.attacker_black ? "Black" : "White";
     html +=
-      `<div class="pat"><b>${esc(info.title)}</b> <span class="textbook">${esc(info.textbook)}</span><p>${esc(info.idea)}</p>` +
+      `<div class="pat"><b>${esc(info.title)}</b> <span class="textbook">${esc(info.textbook)}</span>` +
+      `<details><summary>About this position</summary><p>${esc(info.idea)}</p>` +
       (stat
         ? `<p class="hint">${stat.games} real games reached this position (counted the first time each game did). The tablebase agrees with the textbook in ${pct(stat.tb_agreement)} of them. ` +
           `How ${pawnSide}, the side with the pawn, did:</p>${bar(stat.human[0], stat.human[1], stat.human[2])}`
         : "") +
-      `</div>`;
+      `</details></div>`;
   }
   return html;
 }
@@ -147,12 +148,15 @@ function renderNamed() {
       `<div class="crow">${miniBoardHtml(stat.examples[0].fen)}<div class="cbody">` +
       `<div><b>${esc(info.title)}</b> <span class="textbook">${esc(info.textbook)}</span></div>` +
       `<div><small>${stat.games} games \u00B7 the tablebase agrees with the textbook in ${pct(stat.tb_agreement)}</small></div>` +
-      `<p class="hint">${esc(info.idea)}</p>${bar(stat.human[0], stat.human[1], stat.human[2])}` +
+      `${bar(stat.human[0], stat.human[1], stat.human[2])}` +
       `<small class="hint">How the side with the pawn did.</small>` +
-      `<div class="exs">${shown.map((ex, i) => `<button type="button" data-pat="${name}" data-ex="${i}">\u25B6 ${esc(gameTitle(ex))} \u2013 ${WORD[ex.human]}</button>`).join("")}</div>` +
+      `<details><summary>About this position</summary><p class="hint">${esc(info.idea)}</p></details>` +
+      `<details><summary>Example games (${shown.length})</summary><div class="exs">${shown.map((ex, i) => `<button type="button" data-pat="${name}" data-ex="${i}">\u25B6 ${esc(gameTitle(ex))}</button>`).join("")}</div></details>` +
       `</div></div>`;
   }
-  $("named").innerHTML = h ? `<h3>Named positions</h3><p class="hint">Textbook rook endings, found in the games and checked against the tablebase.</p>${h}` : "";
+  $("named").innerHTML = h
+    ? `<details class="fold"><summary>Named positions <small>(textbook endings found in the games, checked against the tablebase)</small></summary>${h}</details>`
+    : "";
 }
 
 const placement = (fen) => fen.split(" ").slice(0, 2).join(" ");
@@ -180,11 +184,15 @@ function gameCallout(game, found, side) {
     : "";
   const url = safeUrl(game.ex.url);
   return (
-    `<div class="callout"><b>${esc(gameTitle(game.ex))}</b><br>` +
-    `${game.pattern ? "This position was reached at move" : "The endgame began at move"} ${entryMove(game.ex)}. The tablebase says <b>${c.verdict}</b> for ${side}; ` +
+    `<div class="callout"><b>${esc(gameTitle(game.ex))}</b>` +
+    `<span class="meta">${game.pattern ? "reached at move" : "endgame began at move"} ${entryMove(game.ex)}</span>` +
+    `<details class="hintbox"><summary>Hint</summary>` +
+    (game.ex.moves ? `<p class="moves" aria-label="the rest of the game">${movesHtml(game.ex.moves)}</p>` : "") +
+    `<p>The tablebase says <b>${c.verdict}</b> for ${side}; ` +
     `${side} actually <b>${c.result}</b>, ${verdictText}.${sameText}` +
     (game.ex.flagged ? " A mistake was marked later in this endgame." : "") +
-    (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess</a>` : "") +
+    `</p></details>` +
+    (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Open the game on Lichess \u2197</a>` : "") +
     `</div>`
   );
 }
@@ -197,8 +205,7 @@ function gamesList(found) {
     const url = safeUrl(g.ex.url);
     h +=
       `<div class="gcard">${miniBoardHtml(g.ex.fen)}<div class="gbody"><b>${esc(gameTitle(g.ex))}</b>` +
-      `<small>move ${entryMove(g.ex)} \u00B7 tablebase ${VERDICT[g.tb]} \u00B7 player to move ${WORD[g.ex.human]}` +
-      `${g.ex.flagged ? " \u00B7 mistake marked" : ""}</small>` +
+      `<small>move ${entryMove(g.ex)}</small>` +
       `<div class="btns"><button type="button" data-game="${i}">Show on board</button>` +
       (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">Lichess \u2197</a>` : "") +
       `</div></div></div>`;
@@ -224,6 +231,7 @@ async function classify() {
   if (state.showExplain) {
     why = `<ul class="why">${explainLines(a.explain, state.stm === "b", state.board.some((p) => p && !"KPkp".includes(p))).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     if (a.explain.pawns.length) why += EXPLAIN_KEY;
+    why = `<details class="fold"><summary>What the board shows</summary>${why}</details>`;
   }
   const named = patternBox(a.patterns);
   html = head + named + why; // what the early returns below show
@@ -243,7 +251,8 @@ async function classify() {
     const who = w === b ? "the side to move" : a.coarse[0] === 0 ? "the side with more material (on move)" : "the side with less material (on move)";
     const found = levelledLookup(shard, a.coarse);
     if (!found) return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>`);
-    // A loaded real game comes first, then the headline, then what the board shows, then the details.
+    // Top to bottom: what the position is, the loaded game, the named position (if any), the
+    // answer (headline and numbers), the explanations folded away, and finally real games to try.
     html = head;
     if (state.game) html += gameCallout(state.game, found, side);
     html += named;
@@ -252,10 +261,9 @@ async function classify() {
       const t = headlineText(h);
       html += `<div class="headline ${t.tone}"><span class="big">${t.big}</span><span class="unit">${esc(t.unit)}</span><p>${esc(t.text)}</p></div>`;
     }
-    html += why;
     const set = esc(describe(a.signature).toLowerCase());
     html +=
-      `<p>${found.thin ? '<span class="thin">Few games</span> ' : ""}` +
+      `<p class="basis">${found.thin ? '<span class="thin">Few games</span> ' : ""}` +
       `Based on <b>${found.games} game${found.games === 1 ? "" : "s"}</b> of ${set} with ${esc(found.level.label)}. Scored for ${who}.` +
       (found.thin ? ` Fewer than ${MIN_GAMES} games match, even after widening: treat as anecdotal.` : "") +
       `</p>`;
@@ -266,6 +274,7 @@ async function classify() {
         bar(r.losses, r.draws, r.wins, marker) + "</div>";
     }
     html += `<p class="legend"><span class="l">lost</span><span class="d">drew</span><span class="w">won</span></p>`;
+    html += why;
     html += gamesList(found);
     setStatus(html);
   } catch (e) {
@@ -321,7 +330,7 @@ async function openSet(sig) {
         `<div class="crow">${miniBoardHtml(c.example_fen)}<div class="cbody"><div>${tags}</div>` +
         `<div><b>Tablebase says: ${VERDICT[c.tb]}</b> <small>${c.games} games${c.flagged ? ` · mistake marked in ${c.flagged}` : ""}</small></div>` +
         bar(c.human[0], c.human[1], c.human[2]) +
-        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<button type="button" data-cls="${ci}" data-ex="${ei}">▶ ${esc(gameTitle(ex))} – ${WORD[ex.human]}</button>`).join("")}</div>` +
+        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<button type="button" data-cls="${ci}" data-ex="${ei}">▶ ${esc(gameTitle(ex))}</button>`).join("")}</div>` +
         `</div></div>`;
     });
     $("classes").innerHTML = h;

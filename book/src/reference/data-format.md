@@ -50,7 +50,8 @@ got. The gap between them is how many points players gave away on average.
       "tb": 2, "games": 14, "human": [3, 4, 7], "flagged": 2, "example_fen": "...",
       "examples": [{
         "url": "https://lichess.org/broadcast/...", "white": "...", "black": "...",
-        "event": "...", "fen": "...", "human": 1, "entry": 127, "flagged": true
+        "event": "...", "fen": "...", "human": 1, "entry": 127, "flagged": true,
+        "moves": "64. Rd8 Kg7 65. Rd7+?! {Inaccuracy. Rd1 was best.} Kf6 0-1"
       }] }
   ]
 }
@@ -67,6 +68,11 @@ annotation. `coarse` is the 9-entry key described under [Features](../concepts/f
 Each class keeps up to three real games (`examples`). `fen` is the position where the endgame
 began, `human` is how the side to move in that position scored (0 loss, 1 draw, 2 win), `entry`
 is the number of plies played before it, and `flagged` says a `?` or `??` move was marked later.
+`moves` (optional; older data has none) is the rest of the game from `fen` to its end in move
+notation, with move numbers, annotation glyphs, the result, and the plain commentary in braces
+(for Lichess broadcasts, mostly its engine notes such as "Mistake. Rd1 was best."). The
+`[%clk ...]` and `[%eval ...]` tags inside comments are left out. The page shows it behind a
+"Hint" when a game is loaded, so the outcome is not given away.
 The pipeline keeps the most instructive games first: those where the player scored differently
 from the tablebase, then those with a marked mistake. Ties are broken on the game URL and the
 position, so the choice does not depend on the order of the input.

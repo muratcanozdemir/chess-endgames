@@ -224,6 +224,23 @@ export const PATTERN_INFO = {
   },
 };
 
+/**
+ * The rest of a game as HTML: the notation text from the data, escaped, with mistakes (`?`, `??`)
+ * marked and the commentary in `{...}` set apart. Older data has no notation: returns "".
+ */
+export function movesHtml(text) {
+  if (typeof text !== "string" || !text) return "";
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return text
+    .split(/(\{[^}]*\})/)
+    .map((part) =>
+      part.startsWith("{")
+        ? `<span class="cm">${esc(part)}</span>`
+        : esc(part).replace(/(\S*\?{1,2})(?=\s|$)/g, '<span class="blunder">$1</span>'),
+    )
+    .join("");
+}
+
 /** The manifest entry for a named position, or null when no game reached it. */
 export function patternStat(patterns, name) {
   const p = (patterns ?? []).find((x) => x.name === name);
