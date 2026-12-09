@@ -17,16 +17,42 @@
       <label>Side to move
         <select id="stm"><option value="w">White</option><option value="b">Black</option></select>
       </label>
+      <span class="seg" role="group" aria-label="Mode">
+        <button type="button" id="mode-setup" aria-pressed="true">Set up</button>
+        <button type="button" id="mode-play" aria-pressed="false">Play</button>
+      </span>
       <label class="chk"><input type="checkbox" id="explain" checked> Mark the board</label>
       <span class="spacer"></span>
       <button id="flip" type="button">Flip board</button>
       <button id="clear" type="button">Clear</button>
     </div>
 
+    <p id="moderr" class="err" role="alert" hidden></p>
+
     <div class="layout">
       <div>
         <div id="board" class="board" role="grid" aria-label="Chess board"></div>
         <div id="palette" class="palette" aria-label="Pieces"></div>
+        <div id="playbar" class="playbar" hidden>
+          <p id="pstatus" class="pstatus" role="status"></p>
+          <div id="promo" class="promo" hidden></div>
+          <div class="pbtns">
+            <button type="button" id="undo">Undo</button>
+            <button type="button" id="restart">Restart</button>
+            <button type="button" id="editfrom">Set up from here</button>
+          </div>
+          <ol id="plist" class="plist" aria-label="Moves"></ol>
+          <details class="fold">
+            <summary>Rules</summary>
+            <ul class="rules">
+              <li>Pieces move as in normal chess, and a move that leaves your own king attacked is not allowed.</li>
+              <li>A king in check must get out of it. No way out is checkmate; no legal move without check is stalemate, a draw.</li>
+              <li>A pawn that reaches the last rank becomes a queen, rook, bishop or knight of your choice. A pawn can take another pawn that has just moved two squares, as if it had moved one (en passant).</li>
+              <li>Draws: neither side can checkmate; 50 moves without a capture or a pawn move; the same position three times.</li>
+              <li>There is no castling, and you play both sides. The numbers on the right follow every move.</li>
+            </ul>
+          </details>
+        </div>
       </div>
       <div id="result" aria-live="polite"></div>
     </div>

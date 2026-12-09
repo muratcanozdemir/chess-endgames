@@ -19,8 +19,58 @@
 //! offline pipeline share one code path.
 
 use endgames_core::{
-    canonicalize, coarse, explain, features, patterns, Error, Pos, FEATURE_VERSION,
+    canonicalize, coarse, explain, features, in_check, patterns, Error, Pos, State, FEATURE_VERSION,
 };
+
+/// The rules for a position, as JSON: `{"ok":true,"fen":..,"check":bool,"status":..,"moves":[..]}`
+/// where `status` is `ongoing`, `checkmate`, `stalemate`, `insufficient` or `fifty`, and each
+/// move is `{"from":..,"to":..,"promo":..,"san":"..","fen":".."}`: squares as `rank * 8 + file`,
+/// `promo` the role a pawn becomes (2 knight, 3 bishop, 4 rook, 5 queen) or 0, and `fen` the
+/// position after the move, so playing is just picking a move. The FEN may carry the en passant
+/// square, the half-move clock and the move number after the castling field.
+pub fn legal_json(fen: &str) -> (bool, String) {
+    match State::from_fen(fen) {
+        Ok(state) => {
+            let moves = state
+                .legal_moves()
+                .iter()
+                .map(|&m| {
+                    format!(
+                        "{{\"from\":{},\"to\":{},\"promo\":{},\"san\":\"{}\",\"fen\":\"{}\"}}",
+                        m.from,
+                        m.to,
+                        m.promo,
+                        state.san(m),
+                        state.play(m).to_fen()
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            (
+                true,
+                format!(
+                    "{{\"ok\":true,\"fen\":\"{}\",\"check\":{},\"status\":\"{}\",\"moves\":[{}]}}",
+                    state.to_fen(),
+                    in_check(&state.pos, !state.pos.white_to_move),
+                    state.status().name(),
+                    moves
+                ),
+            )
+        }
+        Err(e) => (
+            false,
+            format!("{{\"ok\":false,\"error\":\"{}\"}}", error_text(&e)),
+        ),
+    }
+}
+
+fn error_text(e: &Error) -> &'static str {
+    match e {
+        Error::BadFen(m) => m,
+        Error::Castling => "castling rights present: not an endgame class position",
+        Error::BadKings => "each side needs exactly one king",
+    }
+}
 
 /// Analyse a FEN and return the JSON document described in the crate docs.
 pub fn analyze_json(fen: &str) -> (bool, String) {
@@ -96,7 +146,7 @@ pub fn analyze_json(fen: &str) -> (bool, String) {
 
 #[cfg(target_arch = "wasm32")]
 mod ffi {
-    use super::analyze_json;
+    use super::{analyze_json, legal_json};
     use std::cell::UnsafeCell;
 
     struct Out(UnsafeCell<Vec<u8>>);
@@ -123,9 +173,22 @@ mod ffi {
     /// `p..p+n` must be readable memory, e.g. from `alloc`.
     #[no_mangle]
     pub unsafe extern "C" fn analyze(p: *const u8, n: usize) -> i32 {
+        run(p, n, analyze_json)
+    }
+
+    /// The legal moves and status of a FEN, as JSON (see `legal_json`).
+    ///
+    /// # Safety
+    /// `p..p+n` must be readable memory, e.g. from `alloc`.
+    #[no_mangle]
+    pub unsafe extern "C" fn legal(p: *const u8, n: usize) -> i32 {
+        run(p, n, legal_json)
+    }
+
+    unsafe fn run(p: *const u8, n: usize, f: fn(&str) -> (bool, String)) -> i32 {
         let bytes = std::slice::from_raw_parts(p, n);
         let (ok, json) = match std::str::from_utf8(bytes) {
-            Ok(s) => analyze_json(s),
+            Ok(s) => f(s),
             Err(_) => (
                 false,
                 "{\"ok\":false,\"error\":\"input is not UTF-8\"}".to_string(),
@@ -149,6 +212,44 @@ mod ffi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_the_legal_moves_with_notation_and_the_position_after_each() {
+        let (ok, j) = legal_json("4k3/4P3/8/8/8/8/8/4K3 w - - 0 1");
+        assert!(ok, "{j}");
+        assert!(j.contains("\"status\":\"ongoing\"") && j.contains("\"check\":false"));
+        // Pushing the pawn is blocked by nothing: e8 is the black king's square, so no
+        // promotion; the pawn can go nowhere but the king can move.
+        assert!(j.contains("\"san\":\"Kd2\""), "{j}");
+        assert!(!j.contains("e8="), "{j}");
+        let (_, p) = legal_json("8/4P1k1/8/8/8/8/8/K7 w - - 0 1");
+        assert!(
+            p.contains("\"san\":\"e8=N+\"") && p.contains("\"promo\":5"),
+            "{p}"
+        );
+        assert!(
+            p.contains("\"fen\":\"4N3/6k1/8/8/8/8/8/K7 b - - 0 1\""),
+            "{p}"
+        );
+    }
+
+    #[test]
+    fn reports_check_mate_and_stalemate() {
+        let (_, c) = legal_json("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1");
+        assert!(
+            c.contains("\"check\":true") && c.contains("\"status\":\"ongoing\""),
+            "{c}"
+        );
+        let (_, m) = legal_json("R6k/8/6K1/8/8/8/8/8 b - - 0 1");
+        assert!(
+            m.contains("\"status\":\"checkmate\"") && m.contains("\"moves\":[]"),
+            "{m}"
+        );
+        let (_, s) = legal_json("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
+        assert!(s.contains("\"status\":\"stalemate\""), "{s}");
+        let (ok, e) = legal_json("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1");
+        assert!(!ok && e.contains("just moved"), "{e}");
+    }
 
     #[test]
     fn ok_result_is_valid_shape() {
