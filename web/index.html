@@ -114,9 +114,10 @@
           <i>position class</i>. This runs in your browser as WebAssembly (Rust), the same code that
           built the data.</li>
         <li><b>The dataset was built offline.</b> For every game by strong players in recent
-          months of Lichess broadcasts (the footer says which), we took the <i>first position with 5 pieces or fewer</i>,
-          looked up the exact result in the Syzygy tablebase, and filed the game under its class
-          together with how the player to move actually scored.</li>
+          months of Lichess broadcasts (the footer says which), we took the <i>first position with 5 pieces or fewer</i>
+          and, if the game played on, the first position with each smaller number of pieces (so a
+          king and pawn ending has games too), looked up the exact result in the Syzygy tablebase,
+          and filed the game under its class together with how the player to move actually scored.</li>
         <li><b>The page shows that table for your class</b>: per tablebase verdict (loss, draw,
           win for the side to move), the share of games that were lost, drawn or won. If fewer than
           30 games share your exact class, it widens the search step by step (same side to move,

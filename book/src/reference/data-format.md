@@ -93,5 +93,12 @@ lists of the shards never include them, because a hand-picked list is not a samp
 them in the *Historical games* tab. Like `moves` and `patterns`, the file is optional and does not change
 `format`.
 
+`later: true` marks an entry of a game for a position with fewer pieces than the game's first
+library entry (a rook ending that reaches king and pawn against king has one). The page uses these to
+offer historic games for the smaller piece sets and does not list them on their own.
+
+The manifest's `distinct_games` counts every game once; a game that plays on into fewer pieces is
+filed in a class of each piece count it visits, so the shards' `games` add up to more.
+
 The browser compares `feature_version` in the manifest and each shard with the WASM module's
 version and refuses to show mismatched data.

@@ -12,5 +12,8 @@ because chess values jump between neighbouring positions.
 
 **Why not 7-piece positions?** See [Pipeline CLI](reference/pipeline-cli.md).
 
-**Why does the first position with ≤6 pieces matter?** It is where the endgame starts; later
-positions reflect play inside it.
+**Why does the first position with ≤5 pieces matter?** It is where the endgame starts; later
+positions reflect play inside it. A game that plays on is also filed at the first position with
+each smaller number of pieces, so king and pawn endings and other small piece sets have games
+too. Those are classes of their own: the same game can count once per piece count, never twice in
+one piece set.

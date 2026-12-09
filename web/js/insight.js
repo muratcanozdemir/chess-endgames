@@ -72,6 +72,18 @@ export function exampleGames(classes, limit = 6) {
   return out.slice(0, limit);
 }
 
+/**
+ * Historic games for a position's piece set, closest class first: those whose class key agrees
+ * with `coarse` in the most entries, then the oldest. At most `limit`.
+ */
+export function historyMatches(library, signature, coarse, limit = 4) {
+  const near = (g) => g.coarse.reduce((n, v, i) => n + (v === coarse[i] ? 1 : 0), 0);
+  return library
+    .filter((g) => g.signature === signature)
+    .sort((a, b) => near(b) - near(a) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.fen < b.fen ? -1 : 1))
+    .slice(0, limit);
+}
+
 /** Move number (full moves) at which the endgame began, from plies played. */
 export const entryMove = (ex) => Math.floor(ex.entry / 2) + 1;
 
@@ -81,7 +93,9 @@ export const gameYear = (date) => (typeof date === "string" && /^\d{4}/.test(dat
 /** One-line title for a game; historic games carry a date, so their year is shown. */
 export function gameTitle(ex) {
   const who = ex.white && ex.black ? `${ex.white} – ${ex.black}` : "Game";
-  const bits = [ex.event, gameYear(ex.date)].filter(Boolean);
+  const year = gameYear(ex.date);
+  // Many event names already carry the year ("WCh 2023"): do not say it twice.
+  const bits = [ex.event, year && !String(ex.event ?? "").includes(year) ? year : ""].filter(Boolean);
   return bits.length ? `${who} (${bits.join(", ")})` : who;
 }
 

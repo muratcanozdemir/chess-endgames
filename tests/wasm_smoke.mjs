@@ -5,7 +5,7 @@ import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
 import { miniBoardHtml } from "../web/js/mini.js";
 import {
-  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, gameYear, sourceLink, pct, headline, headlineText, overlayModel, explainLines,
+  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, gameYear, sourceLink, historyMatches, pct, headline, headlineText, overlayModel, explainLines,
 } from "../web/js/insight.js";
 import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove, uciOf, squareUci, positionCommand, moveFromUci } from "../web/js/play.js";
 import { LEVELS, usableMove } from "../web/js/opponent.js";
@@ -250,6 +250,7 @@ console.log("wasm smoke ok", a.version, a.signature);
   assert.equal(gameTitle({ white: "A", black: "B", event: "World Championship 28th", date: "1972.??.??" }), "A \u2013 B (World Championship 28th, 1972)");
   assert.equal(gameTitle({ white: "A", black: "B", event: "Open", date: "" }), "A \u2013 B (Open)");
   assert.equal(gameTitle({ white: "A", black: "B", date: "1890.??.??" }), "A \u2013 B (1890)");
+  assert.equal(gameTitle({ white: "A", black: "B", event: "WCh 2023", date: "2023.04.09" }), "A \u2013 B (WCh 2023)");
   assert.equal(gameTitle({}), "Game");
   assert.equal(sourceLink("https://lichess.org/broadcast/x/y/z").label, "Open the game on Lichess");
   assert.match(sourceLink("https://pgnmentor.com/events/WorldChamp1972.pgn").label, /PGN Mentor/);
@@ -278,4 +279,22 @@ console.log("wasm smoke ok", a.version, a.signature);
   assert.equal(tabFromHash(""), "game");
   assert.equal(tabFromHash("#nonsense"), "game");
   console.log("tabs ok");
+}
+
+// Historic games for the Game tab: same piece set only, closest class first, then oldest.
+{
+  const g = (signature, coarse, date, fen) => ({ signature, coarse, date, fen });
+  const lib = [
+    g("KRPvKR", [0, 0, 0, 0, 0, 0, 0, 0, 0], "1960.??.??", "a"),
+    g("KRPvKR", [1, 1, 1, 1, 1, 1, 1, 1, 1], "1890.??.??", "b"),
+    g("KPvK", [1, 1, 1, 1, 1, 1, 1, 1, 1], "1900.??.??", "c"),
+    g("KRPvKR", [1, 1, 1, 1, 1, 1, 1, 1, 0], "1927.??.??", "d"),
+  ];
+  const want = [1, 1, 1, 1, 1, 1, 1, 1, 1];
+  assert.deepEqual(historyMatches(lib, "KRPvKR", want).map((x) => x.fen), ["b", "d", "a"]);
+  assert.deepEqual(historyMatches(lib, "KPvK", want).map((x) => x.fen), ["c"]);
+  assert.deepEqual(historyMatches(lib, "KQvK", want), []);
+  assert.equal(historyMatches(lib, "KRPvKR", want, 2).length, 2);
+  assert.deepEqual(historyMatches([], "KPvK", want), []);
+  console.log("history matches ok");
 }

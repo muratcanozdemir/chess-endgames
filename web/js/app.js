@@ -9,7 +9,7 @@ import { Opponent, LEVELS, usableMove } from "./opponent.js";
 import { TABS, nextTab, tabFromHash } from "./tabs.js";
 import {
   VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
-  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml, sourceLink, gameYear,
+  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml, sourceLink, gameYear, historyMatches,
 } from "./insight.js";
 
 const DATA_FORMAT = 2;
@@ -27,7 +27,9 @@ const state = {
   browse: null, // {sig, classes}: classes listed in the browse panel, indexed by data-cls
   tab: "game", // "game" (board and result), "catalog" or "history"
   showAllSets: false,
-  library: [], // hand-picked historic games, oldest first, indexed by data-lib
+  library: [], // every historic entry, oldest first (also the ones for smaller piece sets)
+  libraryList: [], // the games the history tab lists, one per game, indexed by data-lib
+  histList: [], // historic games listed under the result, indexed by data-hist
   showAllLibrary: false,
   explain: null, // overlay facts for the position on the board (from the WASM module)
   showExplain: true,
@@ -234,7 +236,7 @@ async function loadLibrary() {
 }
 
 function renderLibrary() {
-  const games = state.library;
+  const games = (state.libraryList = state.library.filter((g) => !g.later));
   $("tab-history").hidden = !games.length;
   if (!games.length) {
     if (state.tab === "history") setTab("game");
@@ -299,6 +301,23 @@ function gameCallout(game, found, side) {
   );
 }
 
+/** Historic games with the position's piece set, listed under the real games of the Game tab. */
+function historyList(signature, coarse) {
+  state.histList = historyMatches(state.library, signature, coarse);
+  if (!state.histList.length) return "";
+  let h = `<h3>Historical games with this piece set</h3><p class="hint">World Championship games that reached this kind of ending; they are not part of the numbers above.</p><div class="gcards">`;
+  state.histList.forEach((g, i) => {
+    const src = sourceLink(g.url);
+    h +=
+      `<div class="gcard">${miniBoardHtml(g.fen)}<div class="gbody"><b>${esc(gameTitle(g))}</b>` +
+      `<small>${esc(g.note || "")}${g.note ? " \u00b7 " : ""}move ${entryMove(g)}</small>` +
+      `<div class="btns"><button type="button" data-hist="${i}">Show on board</button>` +
+      (src ? ` <a href="${esc(src.href)}" target="_blank" rel="noopener">Source \u2197</a>` : "") +
+      `</div></div></div>`;
+  });
+  return h + "</div>";
+}
+
 function gamesList(found) {
   state.gameList = exampleGames(found.classes, 6);
   if (!state.gameList.length) return "";
@@ -349,14 +368,14 @@ async function classify() {
   try {
     checkVersion(a.version, manifest.feature_version);
     const entry = manifest.shards.find((s) => s.signature === a.signature);
-    if (!entry) return setStatus(html + "<p>No games with this piece set in the dataset.</p>");
+    if (!entry) return setStatus(html + "<p>No games with this piece set in the dataset.</p>" + historyList(a.signature, a.coarse));
     const shard = await loadShard(entry);
     if (seq !== classifySeq) return; // the position changed while the data was loading
     // Canonical white is the side with more material; coarse[0] says who is on move there.
     const [w, b] = a.signature.split("v");
     const who = w === b ? "the side to move" : a.coarse[0] === 0 ? "the side with more material (on move)" : "the side with less material (on move)";
     const found = levelledLookup(shard, a.coarse);
-    if (!found) return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>`);
+    if (!found) return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>` + historyList(a.signature, a.coarse));
     // Top to bottom: what the position is, the loaded game, the named position (if any), the
     // answer (headline and numbers), the explanations folded away, and finally real games to try.
     html = head;
@@ -382,6 +401,7 @@ async function classify() {
     html += `<p class="legend"><span class="l">lost</span><span class="d">drew</span><span class="w">won</span></p>`;
     html += why;
     html += gamesList(found);
+    html += historyList(a.signature, a.coarse);
     setStatus(html);
   } catch (e) {
     setStatus(`<p class="err">${esc(e.message)}</p>`);
@@ -467,7 +487,7 @@ $("library").addEventListener("click", (e) => {
     return renderLibrary();
   }
   const b = e.target.closest("button[data-lib]");
-  const g = b && state.library[Number(b.dataset.lib)];
+  const g = b && state.libraryList[Number(b.dataset.lib)];
   if (g) showGame({ ex: g, tb: g.tb, library: true });
 });
 $("named").addEventListener("click", (e) => {
@@ -486,6 +506,9 @@ $("classes").addEventListener("click", (e) => {
 $("result").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-game]");
   if (b) showGame(state.gameList[Number(b.dataset.game)]);
+  const hb = e.target.closest("button[data-hist]");
+  const hg = hb && state.histList[Number(hb.dataset.hist)];
+  if (hg) showGame({ ex: hg, tb: hg.tb, library: true });
 });
 
 // ---------- interaction ----------
@@ -815,7 +838,9 @@ async function init() {
     if (manifest.format !== DATA_FORMAT) {
       throw new Error(`data format ${manifest.format} is not understood by this page (expects ${DATA_FORMAT}); try a hard refresh`);
     }
-    const games = manifest.shards.reduce((n, s) => n + s.games, 0);
+    // Games that play on into fewer pieces are filed under those piece sets too, so the shards'
+    // counts add up to more than the number of games.
+    const games = manifest.distinct_games ?? manifest.shards.reduce((n, s) => n + s.games, 0);
     $("dataset").textContent = `${manifest.shards.length} piece sets, ${games} games · ${manifest.sources.join(", ")}`;
     renderSets();
     renderNamed();
