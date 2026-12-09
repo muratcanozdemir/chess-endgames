@@ -6,6 +6,7 @@ import {
 import { miniBoardHtml } from "./mini.js";
 import { newGame, current, movesFrom, play, undo, outcome, notation, sideToMove, positionCommand, moveFromUci } from "./play.js";
 import { Opponent, LEVELS, usableMove } from "./opponent.js";
+import { TABS, nextTab, tabFromHash } from "./tabs.js";
 import {
   VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
   headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml, sourceLink, gameYear,
@@ -24,6 +25,7 @@ const state = {
   game: null, // {ex, tb}: a real game loaded onto the board, while the position is unchanged
   gameList: [], // games listed under the result, indexed by data-game
   browse: null, // {sig, classes}: classes listed in the browse panel, indexed by data-cls
+  tab: "game", // "game" (board and result), "catalog" or "history"
   showAllSets: false,
   library: [], // hand-picked historic games, oldest first, indexed by data-lib
   showAllLibrary: false,
@@ -191,6 +193,38 @@ const sourceHtml = (u) => {
   return s ? `<a href="${esc(s.href)}" target="_blank" rel="noopener">${esc(s.label)} \u2197</a>` : "";
 };
 
+// ---------- tabs ----------
+
+const visibleTabs = () => TABS.filter((t) => !$("tab-" + t).hidden);
+
+/** Show one tab. A tab that is hidden (no library) or unknown falls back to the game tab. */
+function setTab(name, focus = false) {
+  if (!TABS.includes(name) || $("tab-" + name).hidden) name = "game";
+  state.tab = name;
+  for (const t of TABS) {
+    const on = t === name;
+    $("tab-" + t).setAttribute("aria-selected", String(on));
+    $("tab-" + t).tabIndex = on ? 0 : -1;
+    $("panel-" + t).hidden = !on;
+  }
+  if (focus) $("tab-" + name).focus();
+  const hash = name === "game" ? "" : `#${name}`;
+  if (location.hash !== hash) window.history.replaceState(null, "", hash || location.pathname + location.search);
+}
+
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[role=tab]");
+  if (b) setTab(b.id.slice(4));
+});
+document.querySelector(".tabs").addEventListener("keydown", (e) => {
+  const to = nextTab(visibleTabs(), state.tab, e.key);
+  if (to) {
+    e.preventDefault();
+    setTab(to, true);
+  }
+});
+window.addEventListener("hashchange", () => setTab(tabFromHash(location.hash)));
+
 /** The hand-picked historic games (data/library.json), loaded when the page starts; `[]` if none. */
 async function loadLibrary() {
   if (!manifest.library) return [];
@@ -201,8 +235,11 @@ async function loadLibrary() {
 
 function renderLibrary() {
   const games = state.library;
-  $("history").hidden = !games.length;
-  if (!games.length) return;
+  $("tab-history").hidden = !games.length;
+  if (!games.length) {
+    if (state.tab === "history") setTab("game");
+    return;
+  }
   const shown = state.showAllLibrary ? games : games.slice(0, 12);
   let h = "";
   shown.forEach((g, i) => {
@@ -410,6 +447,7 @@ async function openSet(sig) {
 }
 
 function showGame(game) {
+  setTab("game");
   state.game = game;
   loadFen(game.ex.fen, true);
   $("board").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -788,6 +826,7 @@ async function init() {
       $("library").innerHTML = `<p class="hint">${esc(e.message)}</p>`;
     }
     renderLibrary();
+    setTab(tabFromHash(location.hash)); // a #history link works once the library is there
   } catch (e) {
     manifest = undefined;
     $("dataset").textContent = "no dataset available";

@@ -12,6 +12,13 @@
     <p class="lede">See how strong players actually scored from positions like yours, next to what the
        tablebase says. Pick an example or a real game, or build a position yourself.</p>
 
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tab-game" aria-controls="panel-game" aria-selected="true">Game</button>
+      <button type="button" role="tab" id="tab-catalog" aria-controls="panel-catalog" aria-selected="false" tabindex="-1">Catalog</button>
+      <button type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1" hidden>Historical games</button>
+    </div>
+
+    <div id="panel-game" role="tabpanel" aria-labelledby="tab-game">
     <div class="controls">
       <select id="preset" aria-label="Example positions"></select>
       <label>Side to move
@@ -69,6 +76,13 @@
       <div id="result" aria-live="polite"></div>
     </div>
 
+    <details>
+      <summary>Advanced: paste or copy a FEN</summary>
+      <p><input id="fen" size="60" aria-label="FEN" spellcheck="false"></p>
+    </details>
+    </div>
+
+    <div id="panel-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
     <section id="browse">
       <h2>Browse real endgames</h2>
       <p class="lede">Pick a type of endgame to see its most common classes and real games.
@@ -78,13 +92,17 @@
       <div id="classes"></div>
     </section>
 
-    <section id="history" hidden>
+    </div>
+
+    <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+    <section id="history">
       <h2>From chess history</h2>
       <p class="lede">World Championship games, from Steinitz to Gukesh, that came down to five pieces or
          fewer. They are shown, not counted: a hand-picked list says nothing about how often an ending is
-         won, so the statistics above never include them. Load one on the board to compare it with its class.</p>
+         won, so the statistics never include them. Load one on the board to compare it with its class.</p>
       <div id="library" class="cards"></div>
     </section>
+    </div>
 
     <details>
       <summary>How does this work?</summary>
@@ -109,11 +127,6 @@
         dataset, not a live lookup of your exact position (the browser has no tablebases). Who is on
         move changes the verdict, so it changes the numbers. Positions with castling rights are not
         supported.</small></p>
-    </details>
-
-    <details>
-      <summary>Advanced: paste or copy a FEN</summary>
-      <p><input id="fen" size="60" aria-label="FEN" spellcheck="false"></p>
     </details>
 
     <hr>

@@ -90,7 +90,7 @@ Each game has the fields of an example (`white`, `black`, `event`, `url`, `fen`,
 side to move in `fen`), `date` (the PGN date, often only the year is known: `1927.??.??`) and an
 optional `note`. These games are **not** counted in any class: `games`, `human` and the example
 lists of the shards never include them, because a hand-picked list is not a sample. The page shows
-them in *From chess history*. Like `moves` and `patterns`, the file is optional and does not change
+them in the *Historical games* tab. Like `moves` and `patterns`, the file is optional and does not change
 `format`.
 
 The browser compares `feature_version` in the manifest and each shard with the WASM module's

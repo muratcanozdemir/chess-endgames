@@ -125,7 +125,13 @@ details.fold>summary small{font-weight:400;color:#666}
 .hintbox p{margin:.4rem 0 0}
 #result:not(:has(.hintbox[open])) .spoil{visibility:hidden}
 /* sections */
-#browse{margin-top:2rem;padding-top:1rem;border-top:2px solid #e0e0e0}
+.tabs{display:flex;gap:.2rem;border-bottom:2px solid #e0e0e0;margin:0 0 1rem;flex-wrap:wrap}
+.tabs [role=tab]{font:inherit;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:.45rem .9rem;cursor:pointer;color:#555;border-radius:4px 4px 0 0}
+.tabs [role=tab]:hover{color:#222;background:#f0f0f0}
+.tabs [role=tab][aria-selected=true]{color:#111;font-weight:600;border-bottom-color:#2980b9}
+.tabs [role=tab]:focus-visible{outline:2px solid #2980b9;outline-offset:-2px}
+[role=tabpanel][hidden]{display:none}
+#browse{margin-top:.5rem}
 #browse h2{margin:0 0 .2rem}
 h3{font-size:1rem;margin:1.1rem 0 .3rem;color:#333}
 .headline{margin:.5rem 0}
