@@ -1,0 +1,9 @@
+[package]
+name = "endgames-core"
+description = "Canonical form and features for endgame position classes (shared by native pipeline and WASM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Deliberately dependency-free: this crate must produce identical keys natively and in WASM.
+[dependencies]

@@ -1,0 +1,172 @@
+//! Relative (translation-robust) features of a canonical position. The feature set is
+//! versioned: [`FEATURE_VERSION`] changes whenever the spec string below changes, and the
+//! pipeline writes it to the manifest so the browser can refuse mismatched data.
+
+use crate::{is_black, role, Canon, KING, PAWN};
+
+/// Bump the version tag when the meaning of any feature changes.
+const SPEC: &str = "canon-v1;feat-v1;\
+stm,kk_dist,opposition_parity,w_adv_rank,b_adv_rank,w_file_type,b_file_type,\
+w_pawn_square,b_pawn_square,wk_to_w_pawn,bk_to_b_pawn,wk_edge,bk_edge";
+
+pub const FEATURE_NAMES: [&str; 13] = [
+    "stm",
+    "kk_dist",
+    "opposition_parity",
+    "w_adv_rank",
+    "b_adv_rank",
+    "w_file_type",
+    "b_file_type",
+    "w_pawn_square",
+    "b_pawn_square",
+    "wk_to_w_pawn",
+    "bk_to_b_pawn",
+    "wk_edge",
+    "bk_edge",
+];
+
+const fn fnv1a(s: &str) -> u64 {
+    let b = s.as_bytes();
+    let mut h: u64 = 0xcbf29ce484222325;
+    let mut i = 0;
+    while i < b.len() {
+        h ^= b[i] as u64;
+        h = h.wrapping_mul(0x100000001b3);
+        i += 1;
+    }
+    h
+}
+
+pub const FEATURE_VERSION: u64 = fnv1a(SPEC);
+
+pub type Features = [i8; 13];
+
+fn cheb(a: (i32, i32), b: (i32, i32)) -> i32 {
+    (a.0 - b.0).abs().max((a.1 - b.1).abs())
+}
+
+/// 0 = none, 1 = rook pawn (a/h), 2 = knight pawn (b/g), 3 = bishop pawn (c/f), 4 = centre (d/e).
+fn file_type(f: i32) -> i8 {
+    let m = f.min(7 - f);
+    (m + 1) as i8
+}
+
+/// Most advanced pawn of a colour as `(file, rank_from_own_side 1..=6, board_rank)`.
+fn advanced_pawn(c: &Canon, black: bool) -> Option<(i32, i32, i32)> {
+    let mut best: Option<(i32, i32, i32)> = None;
+    for (i, &p) in c.pos.sq.iter().enumerate() {
+        if role(p) == PAWN && is_black(p) == black {
+            let (f, r) = ((i % 8) as i32, (i / 8) as i32);
+            let rel = if black { 7 - r } else { r };
+            if best.is_none_or(|b| rel > b.1) {
+                best = Some((f, rel, r));
+            }
+        }
+    }
+    best
+}
+
+fn king(c: &Canon, black: bool) -> (i32, i32) {
+    let want = KING | if black { crate::BLACK } else { 0 };
+    let i = c.pos.sq.iter().position(|&p| p == want).expect("validated");
+    ((i % 8) as i32, (i / 8) as i32)
+}
+
+/// Rule of the square for a pawn against the opposing king:
+/// 0 = no pawn, 1 = king outside the square (pawn runs), 2 = king inside (king catches).
+fn square_rule(pawn: Option<(i32, i32, i32)>, black_pawn: bool, defender: (i32, i32), defender_to_move: bool) -> i8 {
+    let Some((f, rel, _)) = pawn else { return 0 };
+    let promo = (f, if black_pawn { 0 } else { 7 });
+    // Moves the pawn needs to promote (double step from the 2nd rank).
+    let d = if rel == 1 { 5 } else { 7 - rel };
+    let reach = d + i32::from(defender_to_move);
+    if cheb(defender, promo) <= reach { 2 } else { 1 }
+}
+
+pub fn features(c: &Canon) -> Features {
+    let wk = king(c, false);
+    let bk = king(c, true);
+    let wp = advanced_pawn(c, false);
+    let bp = advanced_pawn(c, true);
+    let w_to_move = c.pos.white_to_move;
+    let opposition = i8::from((wk.0 - bk.0) % 2 == 0 && (wk.1 - bk.1) % 2 == 0);
+    let edge = |k: (i32, i32)| k.0.min(7 - k.0).min(k.1).min(7 - k.1) as i8;
+    let dist_own = |k: (i32, i32), p: Option<(i32, i32, i32)>| match p {
+        Some((f, _, r)) => cheb(k, (f, r)) as i8,
+        None => -1,
+    };
+    [
+        i8::from(!w_to_move),
+        cheb(wk, bk) as i8,
+        opposition,
+        wp.map_or(0, |p| p.1 as i8),
+        bp.map_or(0, |p| p.1 as i8),
+        wp.map_or(0, |p| file_type(p.0)),
+        bp.map_or(0, |p| file_type(p.0)),
+        // White pawn vs black king (black defends), and vice versa.
+        square_rule(wp, false, bk, !w_to_move),
+        square_rule(bp, true, wk, w_to_move),
+        dist_own(wk, wp),
+        dist_own(bk, bp),
+        edge(wk),
+        edge(bk),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{canonicalize, canonicalize_fen, Pos};
+
+    fn f(fen: &str) -> Features {
+        features(&canonicalize_fen(fen).unwrap())
+    }
+
+    #[test]
+    fn version_is_stable_and_names_match_arity() {
+        assert_eq!(FEATURE_NAMES.len(), 13);
+        assert_eq!(FEATURE_VERSION, fnv1a(SPEC));
+        // Guard: changing SPEC must be a conscious act that updates this pin.
+        assert_eq!(FEATURE_VERSION, 2165806611187939385);
+    }
+
+    #[test]
+    fn features_invariant_under_symmetries() {
+        let fens = [
+            "8/5k2/8/8/3K4/8/4P3/8 w - - 0 1",
+            "8/2k5/4p3/8/1P6/3K4/8/6r1 w - - 0 1",
+            "8/8/8/4k3/8/2K5/6R1/8 b - - 0 1",
+        ];
+        for fen in fens {
+            let p = Pos::from_fen(fen).unwrap();
+            let want = features(&canonicalize(&p).unwrap());
+            let group: Vec<u8> = if p.has_pawns() { vec![0, 1] } else { (0..8).collect() };
+            for swap in [false, true] {
+                for &g in &group {
+                    let got = features(&canonicalize(&p.transform(swap, g)).unwrap());
+                    assert_eq!(got, want, "{fen} swap={swap} g={g}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rule_of_square_classic() {
+        // White pawn e5, black king h8: white to move -> king catches (inside).
+        let a = f("7k/8/8/4P3/8/8/8/K7 w - - 0 1");
+        assert_eq!(a[7], 2);
+        // Same but king on h4... cheb(h4,e8)=4 > 3 with white to move -> pawn runs.
+        let b = f("8/8/8/4P3/7k/8/8/K7 w - - 0 1");
+        assert_eq!(b[7], 1);
+        // Black to move gives the defender one extra tempo: now inside.
+        let c = f("8/8/8/4P3/7k/8/8/K7 b - - 0 1");
+        assert_eq!(c[7], 2);
+    }
+
+    #[test]
+    fn rook_pawn_and_centre_pawn_differ() {
+        let rook = f("8/5k2/8/8/3K4/8/7P/8 w - - 0 1");
+        let centre = f("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1");
+        assert_ne!(rook[5], centre[5]);
+    }
+}
