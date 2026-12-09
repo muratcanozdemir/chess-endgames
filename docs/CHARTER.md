@@ -6,9 +6,11 @@ real game results with tablebase results per class, and serve the result as a st
 GitHub Pages site (Rust core compiled to WASM).
 
 ## Scope
-- Source: Lichess broadcast PGNs (CC BY-SA 4.0). Lichess 2000+ games (CC0) only if sparse.
-- Position: first position with <= 6 pieces (a first-<=7 rule almost always lands on exactly
-  7 pieces, which we cannot probe locally). Local Syzygy WDL, 3-6 pieces (~68 GiB), offline.
+- Source: the latest month of Lichess broadcast PGNs (CC BY-SA 4.0), rebuilt monthly. Older
+  months are not tracked. Lichess 2000+ games (CC0) only if the classes prove too sparse.
+- Position: first position with <= 5 pieces (decision 2026-12-09: the 6-piece tables are
+  68 GiB and do not fit on CI runners). The 3-4-5 WDL tables (~380 MB) are downloaded and
+  verified inside the workflow, so the whole dataset builds in CI and nothing is committed.
 - Cursed wins / blessed losses map to draws.
 - Castling-rights positions are excluded; en passant is ignored.
 - Cluster only inside (piece set, tablebase result, side to move).
