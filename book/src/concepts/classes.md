@@ -1,6 +1,6 @@
 # Position classes
 
-A **class** is the set of games whose first ≤5-piece position (or first position with a smaller
+A **class** is the set of games whose first ≤6-piece position (or first position with a smaller
 number of pieces, see below) shares
 
 1. the piece set (signature),
@@ -16,7 +16,7 @@ Each class stores the number of games, human results `[loss, draw, win]` for the
 and one example FEN. Comparing the human distribution with the tablebase result shows where
 strong players lose points.
 
-The first ≤5-piece position directly follows a capture, so `probe_wdl_after_zeroing` gives
+The first ≤6-piece position directly follows a capture, so `probe_wdl_after_zeroing` gives
 exact WDL from WDL tables alone.
 
 A game that plays on is filed again at the first position with each smaller number of pieces it

@@ -9,3 +9,4 @@ tables.list
 md5.txt
 data12/
 !historic/*.pgn
+dist/
