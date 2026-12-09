@@ -95,7 +95,7 @@ pub const FEATURE_VERSION: u64 = fnv1a(SPEC);
 
 pub type Features = [i8; 13];
 
-fn cheb(a: (i32, i32), b: (i32, i32)) -> i32 {
+pub(crate) fn cheb(a: (i32, i32), b: (i32, i32)) -> i32 {
     (a.0 - b.0).abs().max((a.1 - b.1).abs())
 }
 
@@ -106,7 +106,7 @@ fn file_type(f: i32) -> i8 {
 }
 
 /// Most advanced pawn of a colour as `(file, rank_from_own_side 1..=6, board_rank)`.
-fn advanced_pawn(pos: &Pos, black: bool) -> Option<(i32, i32, i32)> {
+pub(crate) fn advanced_pawn(pos: &Pos, black: bool) -> Option<(i32, i32, i32)> {
     let mut best: Option<(i32, i32, i32)> = None;
     for (i, &p) in pos.sq.iter().enumerate() {
         if role(p) == PAWN && is_black(p) == black {
@@ -120,7 +120,7 @@ fn advanced_pawn(pos: &Pos, black: bool) -> Option<(i32, i32, i32)> {
     best
 }
 
-fn king(pos: &Pos, black: bool) -> (i32, i32) {
+pub(crate) fn king(pos: &Pos, black: bool) -> (i32, i32) {
     let want = KING | if black { crate::BLACK } else { 0 };
     let i = pos.sq.iter().position(|&p| p == want).expect("validated");
     ((i % 8) as i32, (i / 8) as i32)
@@ -142,16 +142,16 @@ fn square_rule(
 }
 
 /// The numbers behind the rule of the square for one pawn.
-struct SquareInfo {
-    promo: (i32, i32),
+pub(crate) struct SquareInfo {
+    pub(crate) promo: (i32, i32),
     /// Moves the pawn needs to promote (the double step counts from the 2nd rank).
-    steps: i32,
+    pub(crate) steps: i32,
     /// The defending king catches the pawn if it is within this many squares of `promo`.
-    reach: i32,
-    caught: bool,
+    pub(crate) reach: i32,
+    pub(crate) caught: bool,
 }
 
-fn square_info(
+pub(crate) fn square_info(
     pawn: Option<(i32, i32, i32)>,
     black_pawn: bool,
     defender: (i32, i32),

@@ -192,6 +192,36 @@ export const PATTERN_INFO = {
       "A rook pawn on the 6th rank with the attacking rook in front of it. The defending rook attacks the pawn from the side, " +
       "while the defending king stays on the 7th rank, far from the pawn, near the opposite corner.",
   },
+  "key-squares": {
+    title: "Key squares",
+    textbook: "The side with the pawn wins.",
+    idea:
+      "Squares ahead of the pawn that its own king only has to reach: from there the pawn promotes whoever is to move. " +
+      "For a pawn on its 2nd to 4th rank they are the three squares two ranks in front of it; on the 5th and 6th rank, " +
+      "the squares on the next two ranks; on the 7th, the squares touching it on the 7th and 8th ranks. " +
+      "Rook pawns are left out, because the edge changes the rule.",
+  },
+  "runaway-pawn": {
+    title: "Runaway pawn (rule of the square)",
+    textbook: "The side with the pawn wins.",
+    idea:
+      "Draw a square from the pawn to the last rank. If the defending king cannot step into it (counting its move if it is its turn), " +
+      "it can never catch the pawn, and the pawn simply walks to promotion.",
+  },
+  "rook-pawn-corner": {
+    title: "Rook pawn: the king in front",
+    textbook: "The defender draws.",
+    idea:
+      "With only a king and a rook pawn, the defending king on the pawn's file in front of it, or next to the queening square, " +
+      "cannot be driven away, so the pawn never gets through. An exception is rare in practice: the defender must reach the corner in time.",
+  },
+  "wrong-bishop": {
+    title: "Wrong-coloured bishop",
+    textbook: "The defender draws.",
+    idea:
+      "A bishop that does not control the pawn's queening square, together with a rook pawn, cannot force the defending king out of the corner. " +
+      "The defending king in or next to that corner holds a fortress, even a piece up.",
+  },
 };
 
 /** The manifest entry for a named position, or null when no game reached it. */

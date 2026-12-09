@@ -716,7 +716,7 @@ mod tests {
         // was promised a win but only drew.
         tally(&mut b, ex(lucena_b, 1), 0);
         // Not a named position: ignored.
-        tally(&mut b, ex("8/5k2/8/8/3K4/8/4P3/8 w - - 0 1", 2), 2);
+        tally(&mut b, ex("8/5k2/8/8/3K4/8/4PP2/8 w - - 0 1", 2), 2);
         let s = &b.pattern_stats()[&Pattern::Lucena];
         assert_eq!((s.games, s.tb, s.human), (2, [0, 0, 2], [0, 1, 1]));
         assert_eq!(b.pattern_stats().len(), 1);
@@ -727,7 +727,7 @@ mod tests {
         let m: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
         let pats = m["patterns"].as_array().unwrap();
-        assert_eq!(pats.len(), 3); // all known patterns are listed, even with no games
+        assert_eq!(pats.len(), 7); // all known patterns are listed, even with no games
         assert_eq!(pats[0]["name"], "lucena");
         assert_eq!(pats[0]["expected"], 2);
         assert_eq!(pats[0]["tb_agreement"], 1.0);
