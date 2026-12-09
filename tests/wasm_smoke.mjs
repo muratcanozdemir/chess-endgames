@@ -5,7 +5,7 @@ import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
 import { miniBoardHtml } from "../web/js/mini.js";
 import {
-  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
+  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, gameYear, sourceLink, pct, headline, headlineText, overlayModel, explainLines,
 } from "../web/js/insight.js";
 import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove, uciOf, squareUci, positionCommand, moveFromUci } from "../web/js/play.js";
 import { LEVELS, usableMove } from "../web/js/opponent.js";
@@ -238,4 +238,22 @@ console.log("wasm smoke ok", a.version, a.signature);
   assert.equal(usableMove("e2e4"), "e2e4");
   assert.ok(LEVELS.length >= 4 && LEVELS.every((l) => l.id && l.label && l.movetime > 0));
   console.log("play ok");
+}
+
+// Historic library: titles carry the year, and only known sources become links.
+{
+  assert.equal(gameYear("1927.09.17"), "1927");
+  assert.equal(gameYear("1927.??.??"), "1927");
+  assert.equal(gameYear("????.??.??"), "");
+  assert.equal(gameYear(undefined), "");
+  assert.equal(gameTitle({ white: "A", black: "B", event: "World Championship 28th", date: "1972.??.??" }), "A \u2013 B (World Championship 28th, 1972)");
+  assert.equal(gameTitle({ white: "A", black: "B", event: "Open", date: "" }), "A \u2013 B (Open)");
+  assert.equal(gameTitle({ white: "A", black: "B", date: "1890.??.??" }), "A \u2013 B (1890)");
+  assert.equal(gameTitle({}), "Game");
+  assert.equal(sourceLink("https://lichess.org/broadcast/x/y/z").label, "Open the game on Lichess");
+  assert.match(sourceLink("https://pgnmentor.com/events/WorldChamp1972.pgn").label, /PGN Mentor/);
+  assert.equal(sourceLink("javascript:alert(1)"), null);
+  assert.equal(sourceLink("https://evil.example/https://lichess.org/"), null);
+  assert.equal(sourceLink(undefined), null);
+  console.log("library ok");
 }

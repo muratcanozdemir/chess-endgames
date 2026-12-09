@@ -68,7 +68,14 @@ fn main() -> std::io::Result<()> {
         eprintln!("library: {kept} games from {}", path.display());
     }
     let source = cli.source.clone().unwrap_or_else(|| cli.pgn.clone());
-    b.write(&cli.out, &[source], cli.max_pieces)?;
+    let mut sources = vec![source];
+    if !b.library().is_empty() {
+        sources.push(
+            "historic games: World Championship files from PGN Mentor (see historic/README.md)"
+                .to_string(),
+        );
+    }
+    b.write(&cli.out, &sources, cli.max_pieces)?;
     eprintln!("{:#?}", b.stats);
     Ok(())
 }

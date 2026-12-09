@@ -13,6 +13,7 @@ endgames-pipeline [OPTIONS] --tb <TB>
 | `--min-elo <N>` | 0 | Both players must be rated at least N. |
 | `--source <TEXT>` | PGN path | Attribution label stored in the manifest, e.g. `Lichess broadcasts 2026-11 (CC BY-SA 4.0)`. |
 | `--require-clock` | off | Keep only games with `[%clk]` annotations. |
+| `--library <PGN>` | none | Hand-picked historic games (repeatable). They go to `library.json`, never into the class statistics. The pipeline replays each one and reports any it cannot use, with the reason (illegal move, never down to the piece limit, no result, ...). Headers read: `White`, `Black`, `Event`, `Date`, `Result`, `Source` (link) and `Note`. |
 
 Example:
 

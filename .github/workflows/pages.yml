@@ -58,8 +58,8 @@ jobs:
           curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$BROADCAST_MONTHS" > months.txt
           test "$(wc -l < months.txt)" -eq "$BROADCAST_MONTHS"
           months=$(sha256sum months.txt | cut -c1-12)
-          # What the dataset depends on besides the data: the code that builds it.
-          code=$(git ls-files core/src pipeline/src core/Cargo.toml pipeline/Cargo.toml Cargo.lock | xargs sha256sum | sha256sum | cut -c1-12)
+          # What the dataset depends on besides the data: the code that builds it and the hand-picked games.
+          code=$(git ls-files core/src pipeline/src core/Cargo.toml pipeline/Cargo.toml Cargo.lock historic | xargs sha256sum | sha256sum | cut -c1-12)
           suffix=""
           if [ "$FORCE" = "true" ]; then suffix="-$GITHUB_RUN_ID"; fi
           echo "dskey=$BROADCAST_MONTHS-$code-$months-$week$suffix" >> "$GITHUB_OUTPUT"
@@ -166,6 +166,7 @@ jobs:
           (cd pgn && xargs -n1 -P4 curl -sSfLO < ../months.txt)
           cat pgn/*.pgn.zst | zstdcat | cargo run --release -p endgames-pipeline -- \
             --tb tablebases --max-pieces 5 --out dataset \
+            --library historic/worldchamp.pgn \
             --source "Lichess broadcasts $first to $last (CC BY-SA 4.0)"
       - name: Keep the dataset for the week
         if: needs.plan.outputs.ds_run == ''
