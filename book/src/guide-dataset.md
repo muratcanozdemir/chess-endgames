@@ -27,8 +27,7 @@ Copy `data/manifest.json` and `data/shards/` next to `index.html` under `data/` 
 ## Going beyond 5 pieces
 
 6-piece WDL tables are about 68 GiB, so they cannot be built on a hosted runner. Locally,
-repeat `--tb` for both directories (`--tb 3-4-5-wdl --tb 6-wdl`, supported since the multiple
-`--tb` change) and use `--max-pieces 6`.
+repeat `--tb` for both directories (`--tb 3-4-5-wdl --tb 6-wdl`) and use `--max-pieces 6`.
 
 ## Is the dataset big enough?
 
