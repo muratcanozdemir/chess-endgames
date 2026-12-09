@@ -7,7 +7,8 @@ import { miniBoardHtml } from "../web/js/mini.js";
 import {
   PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, pct, headline, headlineText, overlayModel, explainLines,
 } from "../web/js/insight.js";
-import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove } from "../web/js/play.js";
+import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove, uciOf, squareUci, positionCommand, moveFromUci } from "../web/js/play.js";
+import { LEVELS, usableMove } from "../web/js/opponent.js";
 import { levelledLookup, byTablebase, checkVersion, MIN_GAMES } from "../web/js/lookup.js";
 
 const wasm = readFileSync(process.env.WASM ?? "target/wasm32-unknown-unknown/wasm/endgames_wasm.wasm");
@@ -220,5 +221,21 @@ console.log("wasm smoke ok", a.version, a.signature);
   g = newGame(e, "4k3/8/8/8/8/8/4P3/4K3 b - - 0 7");
   g = step(step(g, "Kd8"), "e3");
   assert.deepEqual(notation(g).map((r) => [r.no, r.white, r.black]), [[7, null, "Kd8"], [8, "e3", null]]);
+  // Talking to an engine: UCI names for squares and moves, the position command, and the way back.
+  assert.equal(squareUci(0), "a1");
+  assert.equal(squareUci(63), "h8");
+  g = newGame(e, "8/4P1k1/8/8/8/8/8/K7 w - - 0 1");
+  assert.equal(uciOf(pick(g, "e8=N+")), "e7e8n");
+  assert.equal(uciOf(pick(g, "Kb2")), "a1b2");
+  assert.equal(moveFromUci(g, "e7e8q").san, "e8=Q");
+  assert.equal(moveFromUci(g, "e7e8k"), null);
+  assert.equal(moveFromUci(g, "a1h8"), null);
+  assert.equal(positionCommand(g), "position fen 8/4P1k1/8/8/8/8/8/K7 w - - 0 1");
+  g = step(step(g, "Kb2"), "Kg6");
+  assert.equal(positionCommand(g), "position fen 8/4P1k1/8/8/8/8/8/K7 w - - 0 1 moves a1b2 g7g6");
+  assert.equal(moveFromUci(g, "e7e8q").san, "e8=Q+"); // the king on g6 is now on its diagonal
+  assert.equal(usableMove("(none)"), null);
+  assert.equal(usableMove("e2e4"), "e2e4");
+  assert.ok(LEVELS.length >= 4 && LEVELS.every((l) => l.id && l.label && l.movetime > 0));
   console.log("play ok");
 }

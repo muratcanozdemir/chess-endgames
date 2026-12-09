@@ -92,3 +92,26 @@ export function notation(game) {
   }
   return rows;
 }
+
+// ---- talking to a UCI engine ----
+
+const FILES = "abcdefgh";
+const PROMO_LETTER = { 2: "n", 3: "b", 4: "r", 5: "q" };
+
+/** A square index as UCI names it: `e4`. */
+export const squareUci = (sq) => FILES[sq % 8] + (Math.floor(sq / 8) + 1);
+
+/** A move as UCI writes it: `e2e4`, `e7e8q`. */
+export const uciOf = (m) => squareUci(m.from) + squareUci(m.to) + (PROMO_LETTER[m.promo] ?? "");
+
+/**
+ * The UCI `position` command for the game so far: its first position and every move played, so
+ * that the engine knows the history (repetitions) as well as the board.
+ */
+export function positionCommand(game) {
+  const moves = game.moves.map(uciOf).join(" ");
+  return `position fen ${game.positions[0].fen}${moves ? ` moves ${moves}` : ""}`;
+}
+
+/** The legal move in the current position that an engine's answer (`e7e8q`) means, or null. */
+export const moveFromUci = (game, uci) => current(game).moves.find((m) => uciOf(m) === uci) ?? null;

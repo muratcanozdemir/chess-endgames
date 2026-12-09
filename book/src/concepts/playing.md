@@ -22,6 +22,23 @@ There is no castling: positions that still have castling rights are not accepted
 project, and with five pieces or fewer it hardly arises. The page counts repetitions itself, because
 that needs the history; everything else comes from the position and the move clock in its FEN.
 
+## The opponent
+
+Under the board, **Opponent** lets Stockfish play one side. It runs in your browser: Stockfish.js 19,
+the lite single-threaded WebAssembly build, in a Web Worker, started the first time you pick an
+opponent (a 1.8 MB download). It is the single-threaded build because the multi-threaded ones need
+cross-origin isolation headers, which GitHub Pages cannot send. Nothing is sent to a server.
+
+The **Level** sets how strongly it plays: Beginner and Casual use Stockfish's Skill Level setting,
+Club and Strong limit its strength to a rating (about 1700 and 2300), Maximum plays at full strength
+for 1.5 seconds a move. The page tells the engine the whole game (not just the board), so it knows
+about repetitions. **Undo** against Stockfish takes back a whole turn (its reply and your move). If
+the engine cannot be loaded, the page says so and you can still play both sides.
+
+The engine files are vendored in `web/vendor/stockfish/`, unmodified, with their GPL-3.0 license,
+the exact npm version and the checksum of the download in a README there. CI checks the files
+against `SHA256SUMS`.
+
 ## How it is checked
 
 The rules are written by hand, so they are tested against `shakmaty`, which the pipeline already
