@@ -6,13 +6,40 @@ export function pieceSrc(piece) {
   return `pieces/${piece === piece.toUpperCase() ? "w" : "b"}${piece.toUpperCase()}.svg`;
 }
 
+/**
+ * Example positions for the dropdown, in groups. Every one has enough real games to show: with the
+ * 24 months of data built in November 2026, each is in a class of at least 30 games (`node
+ * tests/presets_check.mjs <data dir>` checks this against a built dataset). The classic ones are
+ * textbook positions; the others are real positions from the games: the one that shows a named
+ * position, and the most common class of a piece set.
+ */
 export const PRESETS = [
-  { name: "Lucena (rook + pawn)", fen: "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1" },
-  { name: "Philidor defence", fen: "4k3/R7/3r4/3P4/4K3/8/8/8 w - - 0 1" },
-  { name: "Opposition (king + pawn)", fen: "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1" },
-  { name: "Rook pawn + wrong bishop", fen: "7k/8/8/8/8/8/P7/K1B5 w - - 0 1" },
-  { name: "Bishop + knight mate", fen: "8/8/8/4k3/8/2K5/8/5BN1 w - - 0 1" },
-  { name: "Rook vs pawn", fen: "8/5k2/8/8/3K4/8/4p3/7R w - - 0 1" },
+  { group: "Classic positions", name: "Lucena (rook + pawn)", fen: "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1" },
+  { group: "Classic positions", name: "Philidor defence", fen: "4k3/R7/3r4/3P4/4K3/8/8/8 w - - 0 1" },
+  { group: "Classic positions", name: "Opposition (king + pawn)", fen: "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1" },
+  { group: "Classic positions", name: "Bishop + knight mate", fen: "8/8/8/4k3/8/2K5/8/5BN1 w - - 0 1" },
+  { group: "Classic positions", name: "Rook vs pawn", fen: "8/5k2/8/8/3K4/8/4p3/7R w - - 0 1" },
+  { group: "Named positions, from real games", name: "Vančura position", fen: "7R/k7/1r4KP/8/8/8/8/8 w - - 0 1" },
+  { group: "Named positions, from real games", name: "Key squares (king + pawn)", fen: "7k/8/5K2/8/6P1/8/8/8 w - - 0 1" },
+  { group: "Named positions, from real games", name: "Runaway pawn (king + pawn)", fen: "8/8/8/8/6K1/4kp2/8/8 b - - 0 1" },
+  { group: "Named positions, from real games", name: "Rook pawn: the corner draw", fen: "8/8/8/7p/8/6k1/8/6K1 b - - 0 1" },
+  { group: "Named positions, from real games", name: "Wrong bishop (rook pawn)", fen: "8/8/8/8/p4k2/1b6/1K6/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "2 pawns vs pawn", fen: "8/8/7p/6p1/6P1/4K2k/8/8 w - - 0 1" },
+  { group: "A typical position, by piece set", name: "Pawn vs pawn", fen: "8/5p2/7K/4k3/6P1/8/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "2 pawns vs king", fen: "8/4k3/8/8/6PK/7P/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Rook vs rook", fen: "8/8/4k3/8/5R1r/5K2/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Rook + pawn vs king", fen: "6k1/3KR3/8/4P3/8/8/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Rook + pawn vs pawn", fen: "8/8/8/1kp5/4RK2/1P6/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Bishop + pawn vs king", fen: "8/8/8/4k3/3P4/4KB2/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Bishop + pawn vs pawn", fen: "8/8/7K/4k1pB/6P1/8/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Bishop + pawn vs bishop", fen: "8/5k2/8/6PK/8/2b1B3/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Queen vs king", fen: "4K3/6k1/4q3/8/8/8/8/8 w - - 0 1" },
+  { group: "A typical position, by piece set", name: "Queen + pawn vs king", fen: "8/6K1/8/8/5k1Q/8/6P1/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Queen vs pawn", fen: "8/4K3/8/8/5k2/3Q2p1/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Knight + pawn vs king", fen: "8/8/8/1p2k3/1n6/3K4/8/8 w - - 0 1" },
+  { group: "A typical position, by piece set", name: "Knight + pawn vs knight", fen: "8/5k2/6N1/5nP1/4K3/8/8/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Bishop vs pawn", fen: "8/8/8/5p2/4B2k/8/6K1/8 b - - 0 1" },
+  { group: "A typical position, by piece set", name: "Rook vs 2 pawns", fen: "8/6K1/8/3k4/3p4/8/2p1R3/8 b - - 0 1" },
 ];
 
 export function emptyBoard() {
