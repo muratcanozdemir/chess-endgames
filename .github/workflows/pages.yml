@@ -1,0 +1,68 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  MDBOOK_VERSION: v0.5.4
+  MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal -t wasm32-unknown-unknown
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test before publishing
+        run: |
+          cargo test --workspace
+          cargo build -p endgames-wasm --release --target wasm32-unknown-unknown
+          node tests/wasm_smoke.mjs
+      - name: Assemble web app
+        run: |
+          mkdir -p _site
+          cp -r web/* _site/
+          cp target/wasm32-unknown-unknown/release/endgames_wasm.wasm _site/
+          if [ -f site-data/manifest.json ]; then mkdir -p _site/data && cp -r site-data/* _site/data/; fi
+      - name: API docs (rustdoc)
+        run: |
+          cargo doc --workspace --no-deps
+          mkdir -p _site/api
+          cp -r target/doc/* _site/api/
+      - name: Book (mdBook, pinned and checksummed)
+        run: |
+          curl -sSfL -o mdbook.tgz "https://github.com/rust-lang/mdBook/releases/download/${MDBOOK_VERSION}/mdbook-${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${MDBOOK_SHA256}  mdbook.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/mdbook" && tar -xzf mdbook.tgz -C "$RUNNER_TEMP/mdbook"
+          "$RUNNER_TEMP/mdbook/mdbook" build book -d "$PWD/_site/book"
+      - name: Size check (Pages limit is 1 GB)
+        run: du -sh _site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,19 @@
+[package]
+name = "endgames-wasm"
+description = "WASM build of endgames-core: FEN in, canonical key + class features out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+endgames-core = { path = "../core" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,10 @@
+[book]
+title = "The Endgame Classes Book"
+authors = ["Murat Can Ozdemir"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/muratcanozdemir/chess-endgames"
+edit-url-template = "https://github.com/muratcanozdemir/chess-endgames/edit/main/book/{path}"
+site-url = "/chess-endgames/book/"

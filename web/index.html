@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Endgame position classes</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Endgame position classes</h1>
+    <p>Paste a FEN of an endgame (no castling rights). The page reduces it to its canonical
+       class and shows how strong players actually scored from similar positions, next to
+       what the tablebase says.</p>
+    <p><input id="fen" size="60" value="8/5k2/8/8/3K4/8/4P3/8 w - - 0 1" aria-label="FEN">
+       <button id="go">Classify</button></p>
+    <div id="result" aria-live="polite"></div>
+    <hr>
+    <p><small>Dataset: <span id="dataset">loading…</span> ·
+       <a href="book/">Book</a> · <a href="api/endgames_core/">API docs</a> ·
+       <a href="https://github.com/muratcanozdemir/chess-endgames">Source</a> (GPL-3.0-or-later).
+       Data derived from Lichess broadcasts, CC BY-SA 4.0.</small></p>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

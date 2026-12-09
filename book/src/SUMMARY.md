@@ -1,0 +1,21 @@
+# Summary
+
+[Introduction](introduction.md)
+
+- [Getting Started](getting-started.md)
+  - [Installation](installation.md)
+  - [First build](first-build.md)
+- [Concepts](concepts/index.md)
+  - [Canonical form](concepts/canonical-form.md)
+  - [Features](concepts/features.md)
+  - [Position classes](concepts/classes.md)
+- [Reference](reference/index.md)
+  - [Pipeline CLI](reference/pipeline-cli.md)
+  - [Data format](reference/data-format.md)
+  - [WASM interface](reference/wasm.md)
+- [Guide](guide.md)
+  - [Building a dataset](guide-dataset.md)
+  - [CI/CD and deployment](ci-cd.md)
+- [Limitations and FAQ](faq.md)
+- [Licensing](licensing.md)
+- [Contributing](contributing.md)
