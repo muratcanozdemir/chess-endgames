@@ -52,6 +52,12 @@ already been seen on the page):
 
 `scripts/go_no_go.py <data dir>` computes it, along with the share that chance alone would give.
 
+**Result (2026-12-10, dataset-2026-11-a3ebcff2): no-go.** 27 of 850 compared classes differ,
+holding 2.3 % of 62,141 games (chance alone: at most 1.4 % in 100 shuffles). So the classes do
+carry a signal, but a very small one: piece set and tablebase result already say almost all of
+it. Overall, 6.8 % of results differ from the tablebase. Looked at afterwards, looser cutoffs
+(5 points, or only classes of 100 games or more) stay between 1 % and 11 %, below 20 %.
+
 ## Constraints
 Site <= 1 GB (target <= 100 MB), one shard per piece set (~0.1-0.3 MB). No tablebases in
 the browser. Pipeline runs locally, not on Actions (disk).
