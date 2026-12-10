@@ -326,7 +326,7 @@ function historyList(signature, coarse) {
 function gamesList(found) {
   state.gameList = exampleGames(found.classes, 6);
   if (!state.gameList.length) return "";
-  let h = `<h3>Real games from these classes</h3><p class="hint">Click one to put its position on the board and see how it compares.</p><div class="gcards">`;
+  let h = `<h3>Real games from these classes</h3><div class="gcards">`;
   state.gameList.forEach((g, i) => {
     const src = sourceLink(g.ex.url);
     h +=
@@ -454,7 +454,7 @@ async function openSet(sig) {
     state.browse = { sig, classes };
     let h =
       `<h3>${esc(describe(sig))}: the biggest classes</h3>` +
-      `<p class="hint">A class groups similar positions. Click a game to put its position on the board and compare it with its class.</p>`;
+      `<p class="hint">A class groups similar positions.</p>`;
     classes.forEach((c, ci) => {
       const tags = describeClass(c.coarse, sig).map((t) => `<span class="chip">${esc(t)}</span>`).join("");
       h +=

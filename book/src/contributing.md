@@ -1,4 +1,4 @@
-# Contributing
+# Development notes
 
 ```console
 cargo fmt --all
