@@ -9,7 +9,7 @@
 <body>
   <main>
     <h1>Endgame position classes</h1>
-    <p class="lede">See how strong players actually scored from positions like yours, next to what the
+    <p class="lede">See how strong players (rated 2000+) actually scored from positions like yours, next to what the
        tablebase says. Pick an example or a real game, or build a position yourself.</p>
 
     <div class="tabs" role="tablist" aria-label="Sections">
@@ -113,7 +113,7 @@
           square. These are banded into a short <i>class key</i>. Piece set + class key = a
           <i>position class</i>. This runs in your browser as WebAssembly (Rust), the same code that
           built the data.</li>
-        <li><b>The dataset was built offline.</b> For every game by strong players in recent
+        <li><b>The dataset was built offline.</b> For every game between players rated 2000 or higher in recent
           months of Lichess broadcasts (the footer says which), we took the <i>first position with 6 pieces or fewer</i>
           and, if the game played on, the first position with each smaller number of pieces (so a
           king and pawn ending has games too), looked up the exact result in the Syzygy tablebase,
