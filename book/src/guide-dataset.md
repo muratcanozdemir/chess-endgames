@@ -7,21 +7,22 @@ the dataset is built on a local machine and published as a GitHub release asset.
 
 ## Publishing a new dataset
 
-You need the `3-4-5-wdl/` and `6-wdl/` directories from
-<https://tablebase.lichess.ovh/tables/standard/>, `zstd`, Node, the Rust toolchain with the
+You need about 70 GB of disk for the tables, `zstd`, Node, the Rust toolchain with the
 `wasm32-unknown-unknown` target and an authenticated `gh`.
 
 ```console
 scripts/build-dataset.sh ~/tablebases --publish
 ```
 
-It downloads the 24 newest broadcast files (about 430 MB), runs the pipeline (under a minute with
+It first runs `scripts/fetch-tables.sh`, which downloads any missing table and verifies all of
+them (run it on its own to prepare a machine). It then downloads the 24 newest broadcast files (about 430 MB), runs the pipeline (under a minute with
 the tables on an SSD; 35 MB of output, 11 MB gzipped), checks the example positions, writes
 `dist/dataset.tar.gz`, uploads it and records its tag and SHA-256 in `DATASET`. Commit `DATASET`:
 the next Pages run downloads that asset, verifies the checksum and publishes it.
 
 Rebuild when Lichess publishes a new month, and whenever `FEATURE_VERSION` or the data format
-changes. The site no longer refreshes by itself.
+changes. The site no longer refreshes by itself; the weekly
+`Dataset check` workflow opens an issue when a newer month is out.
 
 The *Example positions* dropdown only lists positions that have enough games behind them (a class
 of at least 30). After a rebuild, or if you change the list in `web/js/board.js`, check it against

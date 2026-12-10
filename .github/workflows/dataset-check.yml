@@ -1,0 +1,42 @@
+name: Dataset check
+
+# The dataset is built by hand (scripts/build-dataset.sh), so nothing refreshes it by itself.
+# This opens an issue when Lichess has published a broadcast month newer than the one in DATASET.
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare DATASET with the newest broadcast month
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The release tag is dataset-<newest month>-<checksum prefix>.
+          have=$(sed -E 's/^dataset-([0-9]{4}-[0-9]{2})-.*/\1/' DATASET)
+          latest=$(curl -sSfL https://database.lichess.org/broadcast/list.txt \
+            | sed -nE 's/.*broadcast_([0-9]{4}-[0-9]{2})\.pgn\.zst.*/\1/p' | sort | tail -1)
+          [[ $have =~ ^[0-9]{4}-[0-9]{2}$ && $latest =~ ^[0-9]{4}-[0-9]{2}$ ]]
+          echo "dataset: $have, newest: $latest"
+          if [[ ! $latest > $have ]]; then exit 0; fi
+          title="Dataset is out of date: broadcast month $latest is available"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title \
+            --jq "[.[] | select(.title == \"$title\")] | length")
+          if [ "$open" != "0" ]; then echo "already reported"; exit 0; fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "The published dataset ends at $have. To rebuild:
+
+          \`\`\`console
+          scripts/build-dataset.sh <tablebase dir> --publish
+          \`\`\`
+
+          Then commit \`DATASET\`. See the book's *Building a dataset* page."
