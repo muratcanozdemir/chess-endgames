@@ -1,8 +1,8 @@
 # Charter: endgame position classes
 
 ## Status
-Closed on 2026-12-10: the go/no-go test below came out no-go, and the decision holds. No further
-development or dataset updates are planned. The site stays online with its last dataset.
+The go/no-go test below came out no-go on 2026-12-10, and the decision holds: no further
+development. The site stays online and the weekly dataset rebuild stays.
 
 ## Objective
 Classify strong players' endgames (both rated 2000 or higher; Lichess broadcasts are mostly
@@ -12,7 +12,7 @@ GitHub Pages site (Rust core compiled to WASM).
 
 ## Scope
 - Source: a rolling window of the latest 24 months of Lichess broadcast PGNs (CC BY-SA 4.0),
-  built from the months up to 2026-11 (decision 2026-12-09: one month gave 1 game per class and 12 months gave
+  rebuilt as new months appear (decision 2026-12-09: one month gave 1 game per class and 12 months gave
   usable statistics for the common piece sets; measured then extended to 24 months: 78 % more
   games, 22 % -> 32 % of games in classes of 30 or more, site data 1.5 -> 2.1 MB gzipped).
 - Position: first position with <= 6 pieces (decision 2026-12-10, replacing <= 5). The 6-piece

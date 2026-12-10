@@ -39,9 +39,14 @@ node tests/presets_check.mjs "$work/data"
 
 cp DATA_LICENSE "$work/data/"
 mkdir -p dist
-tar -C "$work/data" --sort=name --owner=0 --group=0 --numeric-owner -cf - . | gzip -9n > dist/dataset.tar.gz
+tar -C "$work/data" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - . | gzip -9n > dist/dataset.tar.gz
 sum=$(sha256sum dist/dataset.tar.gz | cut -d' ' -f1)
 tag="dataset-$last-${sum:0:8}"
+# The archive is reproducible, so an unchanged dataset keeps its checksum: nothing to publish.
+if [ -f DATASET ] && [ "$(cat DATASET)" = "$tag $sum" ]; then
+  echo "dataset unchanged: $tag"
+  exit 0
+fi
 echo "$tag $sum" > DATASET
 du -sh "$work/data" dist/dataset.tar.gz
 cat DATASET

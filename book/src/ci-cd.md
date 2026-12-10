@@ -4,6 +4,7 @@
 |---|---|---|
 | `ci.yml` | push, pull request | `cargo fmt --check`, `clippy -D warnings`, tests, WASM build and Node smoke test |
 | `pages.yml` | push to `main`, pull request, manual | builds WASM, rustdoc, this book, adds the dataset pinned in `DATASET`; deploys to GitHub Pages (pull requests build but never deploy; see below for what is reused) |
+| `dataset-check.yml` | weekly, manual | opens an issue when Lichess has a broadcast month newer than the one in `DATASET` |
 | `release-please.yml` | push to `main` | opens/updates a release PR from Conventional Commits; on merge tags the release, publishes `endgames-core` and `endgames-pipeline` to crates.io, attaches the pipeline binary |
 
 The deployed site has three parts:
@@ -20,7 +21,7 @@ The deployed site has three parts:
 CI does not build it: the 6-piece tables (68 GiB) do not fit on a hosted runner. `DATASET` holds
 a release tag and a SHA-256; the workflow downloads that release's `dataset.tar.gz`, verifies it,
 and runs `tests/presets_check.mjs` on it, which fails if the data's `FEATURE_VERSION` differs
-from the WASM module's. See [The dataset](guide-dataset.md).
+from the WASM module's. See [Building a dataset](guide-dataset.md).
 
 ## What the Pages workflow reuses
 
