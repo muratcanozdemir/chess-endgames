@@ -28,8 +28,7 @@ last=$(head -1 "$work/months.txt" | sed 's#.*broadcast_##; s#\.pgn\.zst##')
 cat "$work"/pgn/*.pgn.zst | zstdcat | cargo run --release -p endgames-pipeline -- \
   --tb "$tb/3-4-5-wdl" --tb "$tb/6-wdl" --max-pieces 6 --min-elo "$min_elo" --out "$work/data" \
   --library historic/worldchamp.pgn \
-  --source "Lichess broadcasts $first to $last, both players rated $min_elo+ (CC BY-SA 4.0)" 2> >(tee "$work/build.log" >&2)
-wait $! # for tee to finish writing the log
+  --source "Lichess broadcasts $first to $last, both players rated $min_elo+ (CC BY-SA 4.0)" 2>&1 | tee "$work/build.log" >&2
 if ! grep -qE '^ +no_tablebase: 0,$' "$work/build.log"; then
   echo "some positions had no tablebase result: not publishing this dataset" >&2
   exit 1
