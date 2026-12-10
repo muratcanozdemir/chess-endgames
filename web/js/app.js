@@ -122,8 +122,23 @@ function renderPalette() {
   add("erase", "Erase", "🗑");
 }
 
-function setStatus(html) {
+/** The panel beside the board, and the two columns of games under it. */
+function setStatus(html, games = "") {
   $("result").innerHTML = html;
+  $("gamecols").innerHTML = games;
+}
+
+/** Folds the reader has opened; the panels are redrawn on every change and must keep them open. */
+const openFolds = new Set();
+const fold = (id, title, count, body) =>
+  `<details class="fold" data-fold="${id}"${openFolds.has(id) ? " open" : ""}><summary>${title}${count === "" ? "" : ` <small>(${count})</small>`}</summary>${body}</details>`;
+const gamesCount = (n) => `${n} game${n === 1 ? "" : "s"}`;
+for (const id of ["result", "gamecols"]) {
+  // `toggle` does not bubble, hence the capture phase
+  $(id).addEventListener("toggle", (e) => {
+    const name = e.target.dataset?.fold;
+    if (name) openFolds[e.target.open ? "add" : "delete"](name);
+  }, true);
 }
 
 // ---------- classification ----------
@@ -306,11 +321,11 @@ function gameCallout(game, found, side) {
   );
 }
 
-/** Historic games with the position's piece set, listed under the real games of the Game tab. */
+/** Historic games with the position's piece set, the right-hand column under the board. */
 function historyList(signature, coarse) {
-  state.histList = historyMatches(state.library, signature, coarse);
+  state.histList = historyMatches(state.library, signature, coarse, Infinity);
   if (!state.histList.length) return "";
-  let h = `<h3>Historical games with this piece set</h3><p class="hint">World Championship games that reached this kind of ending; they are not part of the numbers above.</p><div class="gcards">`;
+  let h = `<p class="hint">World Championship games that reached this kind of ending; they are not part of the numbers above.</p><div class="gcards">`;
   state.histList.forEach((g, i) => {
     const src = sourceLink(g.url);
     h +=
@@ -320,13 +335,14 @@ function historyList(signature, coarse) {
       (src ? ` <a href="${esc(src.href)}" target="_blank" rel="noopener">Source \u2197</a>` : "") +
       `</div></div></div>`;
   });
-  return h + "</div>";
+  return fold("history", "Historical games", state.histList.length, h + "</div>");
 }
 
+/** Real games from the classes the numbers come from: the left-hand column. */
 function gamesList(found) {
   state.gameList = exampleGames(found.classes, 6);
   if (!state.gameList.length) return "";
-  let h = `<h3>Real games from these classes</h3><div class="gcards">`;
+  let h = `<div class="gcards">`;
   state.gameList.forEach((g, i) => {
     const src = sourceLink(g.ex.url);
     h +=
@@ -336,7 +352,15 @@ function gamesList(found) {
       (src ? ` <a href="${esc(src.href)}" target="_blank" rel="noopener">${src.href.startsWith("https://lichess.org/") ? "Lichess" : "Source"} \u2197</a>` : "") +
       `</div></div></div>`;
   });
-  return h + "</div>";
+  return fold("real", "Real games", `${state.gameList.length} of ${found.games}`, h + "</div>");
+}
+
+/** The two columns under the board: real games on the left, historical games on the right. */
+function historyColumns(real, a) {
+  const history = historyList(a.signature, a.coarse);
+  if (!real && !history) return "";
+  const none = (what) => `<p class="hint">No ${what} games for this position.</p>`;
+  return `<div>${real || none("real")}</div><div>${history || none("historical")}</div>`;
 }
 
 async function classify() {
@@ -361,7 +385,7 @@ async function classify() {
   if (state.showExplain) {
     why = `<ul class="why">${explainLines(a.explain, state.stm === "b", state.board.some((p) => p && !"KPkp".includes(p))).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     if (a.explain.pawns.length) why += EXPLAIN_KEY;
-    why = `<details class="fold"><summary>What the board shows</summary>${why}</details>`;
+    why = fold("board", "What the board shows", "", why);
   }
   const named = patternBox(a.patterns);
   html = head + named + why; // what the early returns below show
@@ -373,41 +397,41 @@ async function classify() {
   try {
     checkVersion(a.version, manifest.feature_version);
     const entry = manifest.shards.find((s) => s.signature === a.signature);
-    if (!entry) return setStatus(html + "<p>No games with this piece set in the dataset.</p>" + historyList(a.signature, a.coarse));
+    if (!entry) return setStatus(html + "<p>No games with this piece set in the dataset.</p>", historyColumns("", a));
     const shard = await loadShard(entry);
     if (seq !== classifySeq) return; // the position changed while the data was loading
     // Canonical white is the side with more material; coarse[0] says who is on move there.
     const [w, b] = a.signature.split("v");
     const who = w === b ? "the side to move" : a.coarse[0] === 0 ? "the side with more material (on move)" : "the side with less material (on move)";
     const found = levelledLookup(shard, a.coarse);
-    if (!found) return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>` + historyList(a.signature, a.coarse));
+    if (!found) return setStatus(html + `<p class="hint">No game in the dataset for this piece set.</p>`, historyColumns("", a));
     // Top to bottom: what the position is, the loaded game, the named position (if any), the
     // answer (headline and numbers), the explanations folded away, and finally real games to try.
     html = head;
     if (state.game) html += gameCallout(state.game, found, side);
     html += named;
+    let stats = "";
     const h = headline(found.classes);
     if (h) {
       const t = headlineText(h);
-      html += `<div class="headline ${t.tone}"><span class="big">${t.big}</span><span class="unit">${esc(t.unit)}</span><p>${esc(t.text)}</p></div>`;
+      stats += `<div class="headline ${t.tone}"><span class="big">${t.big}</span><span class="unit">${esc(t.unit)}</span><p>${esc(t.text)}</p></div>`;
     }
     const set = esc(describe(a.signature).toLowerCase());
-    html +=
+    stats +=
       `<p class="basis">${found.thin ? '<span class="thin">Few games</span> ' : ""}` +
       `Based on <b>${found.games} game${found.games === 1 ? "" : "s"}</b> of ${set} with ${esc(found.level.label)}. Scored for ${who}.` +
       (found.thin ? ` Fewer than ${MIN_GAMES} games match, even after widening: treat as anecdotal.` : "") +
       `</p>`;
     for (const r of found.rows) {
       const marker = state.game && !state.game.moved && r.tablebase === VERDICT[state.game.tb] ? state.game.ex.human : null;
-      html +=
+      stats +=
         `<div class="row"><div><b>Tablebase says: ${r.tablebase}</b> <small>${r.games} game${r.games === 1 ? "" : "s"}</small></div>` +
         bar(r.losses, r.draws, r.wins, marker) + "</div>";
     }
-    html += `<p class="legend"><span class="l">lost</span><span class="d">drew</span><span class="w">won</span></p>`;
-    html += why;
-    html += gamesList(found);
-    html += historyList(a.signature, a.coarse);
-    setStatus(html);
+    stats += `<p class="legend"><span class="l">lost</span><span class="d">drew</span><span class="w">won</span></p>`;
+    const count = `${found.thin ? "few: " : ""}${gamesCount(found.games)}`;
+    html += fold("stats", "Tablebase statistics", count, stats) + why;
+    setStatus(html, historyColumns(gamesList(found), a));
   } catch (e) {
     setStatus(`<p class="err">${esc(e.message)}</p>`);
   }
@@ -509,7 +533,7 @@ $("classes").addEventListener("click", (e) => {
   const c = state.browse.classes[Number(b.dataset.cls)];
   showGame({ ex: c.examples[Number(b.dataset.ex)], tb: c.tb }, "play" in b.dataset);
 });
-$("result").addEventListener("click", (e) => {
+$("gamecols").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-game]");
   if (b) showGame(state.gameList[Number(b.dataset.game)], "play" in b.dataset);
   const hb = e.target.closest("button[data-hist]");

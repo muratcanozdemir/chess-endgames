@@ -276,13 +276,13 @@ console.log("wasm smoke ok", a.version, a.signature);
 
 // Tabs: keyboard movement follows the ARIA pattern and skips a hidden tab.
 {
-  assert.deepEqual(TABS, ["game", "catalog", "history"]);
+  assert.deepEqual(TABS, ["game", "catalog", "history", "rules"]);
   const all = TABS;
   assert.equal(nextTab(all, "game", "ArrowRight"), "catalog");
-  assert.equal(nextTab(all, "history", "ArrowRight"), "game"); // wraps
-  assert.equal(nextTab(all, "game", "ArrowLeft"), "history"); // wraps
+  assert.equal(nextTab(all, "rules", "ArrowRight"), "game"); // wraps
+  assert.equal(nextTab(all, "game", "ArrowLeft"), "rules"); // wraps
   assert.equal(nextTab(all, "catalog", "Home"), "game");
-  assert.equal(nextTab(all, "game", "End"), "history");
+  assert.equal(nextTab(all, "game", "End"), "rules");
   const noLibrary = ["game", "catalog"];
   assert.equal(nextTab(noLibrary, "catalog", "ArrowRight"), "game");
   assert.equal(nextTab(noLibrary, "game", "End"), "catalog");
