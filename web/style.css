@@ -175,3 +175,9 @@ h3{font-size:1rem;margin:1.1rem 0 .3rem;color:#333}
 .pstatus.thinking{color:#1b4f72}
 .pstatus.thinking::after{content:"";display:inline-block;width:.7em;height:.7em;margin-left:.5em;border:2px solid #1b4f72;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-.05em}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* real games and historical games, side by side under the board */
+.gamecols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:0 1.5rem;align-items:start;margin:1rem 0}
+.gamecols:empty{display:none}
+.gamecols>div{min-width:0}
+#rules .rules{font-size:1rem;max-width:42rem}

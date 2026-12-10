@@ -1,6 +1,6 @@
 // Tab order and keyboard movement (no DOM), so they can be tested without a browser.
 
-export const TABS = ["game", "catalog", "history"];
+export const TABS = ["game", "catalog", "history", "rules"];
 
 /**
  * The tab a key moves to, following the WAI-ARIA tabs pattern: arrows move one step and wrap, Home

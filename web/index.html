@@ -16,6 +16,7 @@
       <button type="button" role="tab" id="tab-game" aria-controls="panel-game" aria-selected="true">Game</button>
       <button type="button" role="tab" id="tab-catalog" aria-controls="panel-catalog" aria-selected="false" tabindex="-1">Catalog</button>
       <button type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1" hidden>Historical games</button>
+      <button type="button" role="tab" id="tab-rules" aria-controls="panel-rules" aria-selected="false" tabindex="-1">Rules</button>
     </div>
 
     <div id="panel-game" role="tabpanel" aria-labelledby="tab-game">
@@ -60,21 +61,12 @@
             <button type="button" id="editfrom">Set up from here</button>
           </div>
           <ol id="plist" class="plist" aria-label="Moves"></ol>
-          <details class="fold">
-            <summary>Rules</summary>
-            <ul class="rules">
-              <li>Pieces move as in normal chess, and a move that leaves your own king attacked is not allowed.</li>
-              <li>A king in check must get out of it. No way out is checkmate; no legal move without check is stalemate, a draw.</li>
-              <li>A pawn that reaches the last rank becomes a queen, rook, bishop or knight of your choice. A pawn can take another pawn that has just moved two squares, as if it had moved one (en passant).</li>
-              <li>Draws: neither side can checkmate; 50 moves without a capture or a pawn move; the same position three times.</li>
-              <li>There is no castling. Unless you pick an opponent you play both sides. The numbers on the right follow every move.</li>
-              <li>The opponent is Stockfish, running in your browser (WebAssembly, the lite build); the level sets how strongly and how long it thinks.</li>
-            </ul>
-          </details>
         </div>
       </div>
       <div id="result" aria-live="polite"></div>
     </div>
+
+    <div id="gamecols" class="gamecols"></div>
 
     <details>
       <summary>Advanced: paste or copy a FEN</summary>
@@ -100,6 +92,20 @@
          fewer. They are shown, not counted: a hand-picked list says nothing about how often an ending is
          won, so the statistics never include them.</p>
       <div id="library" class="cards"></div>
+    </section>
+    </div>
+
+    <div id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+    <section id="rules">
+      <h2>Rules</h2>
+      <ul class="rules">
+        <li>Pieces move as in normal chess, and a move that leaves your own king attacked is not allowed.</li>
+        <li>A king in check must get out of it. No way out is checkmate; no legal move without check is stalemate, a draw.</li>
+        <li>A pawn that reaches the last rank becomes a queen, rook, bishop or knight of your choice. A pawn can take another pawn that has just moved two squares, as if it had moved one (en passant).</li>
+        <li>Draws: neither side can checkmate; 50 moves without a capture or a pawn move; the same position three times.</li>
+        <li>There is no castling. Unless you pick an opponent you play both sides. The numbers on the right follow every move.</li>
+        <li>The opponent is Stockfish, running in your browser (WebAssembly, the lite build); the level sets how strongly and how long it thinks.</li>
+      </ul>
     </section>
     </div>
 
