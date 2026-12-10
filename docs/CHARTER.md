@@ -38,7 +38,19 @@ Code GPL-3.0-or-later (`LICENSE`; depends on GPL `shakmaty`). Data shards CC BY-
 ## Go / no-go
 After clustering the broadcasts: if fewer than half of positions fall in clusters with
 >= 30 games, add Lichess 2000+ data. Continue only if per-class human-vs-tablebase error
-rates differ materially (to be set as a numeric threshold before analysis). Otherwise stop.
+rates differ materially. Otherwise stop.
+
+"Differ materially" (set 2026-12-10, before the aggregate was computed; single classes had
+already been seen on the page):
+
+- **Error:** a game in which the side to move did not get the result the tablebase gives.
+- **Compared:** each class of at least 30 games against all other games with the same piece set
+  and tablebase result. This asks whether the class key tells us more than those two already do.
+- **A class differs** if its error rate is at least 10 percentage points from that of the others
+  and the 95 % Wilson interval of its own rate does not contain theirs.
+- **Go** if classes that differ hold at least 20 % of the games in the compared classes.
+
+`scripts/go_no_go.py <data dir>` computes it, along with the share that chance alone would give.
 
 ## Constraints
 Site <= 1 GB (target <= 100 MB), one shard per piece set (~0.1-0.3 MB). No tablebases in
