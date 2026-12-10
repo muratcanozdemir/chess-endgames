@@ -1,7 +1,8 @@
 # Charter: endgame position classes
 
 ## Objective
-Classify strong over-the-board endgames into human-learnable position classes, compare
+Classify strong players' endgames (both rated 2000 or higher; Lichess broadcasts are mostly
+over-the-board but include some online events) into human-learnable position classes, compare
 real game results with tablebase results per class, and serve the result as a static
 GitHub Pages site (Rust core compiled to WASM).
 
