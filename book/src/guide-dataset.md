@@ -1,7 +1,8 @@
 # Building a dataset
 
 The published site uses a **rolling window of the latest 24 months** of Lichess broadcast games
-(about 740 000 games, 76 500 endgames), with positions of **up to 6 pieces**. The 6-piece WDL
+(about 740 000 games) between players **both rated 2000 or higher** (27 700 endgames; games
+without a rating are left out), with positions of **up to 6 pieces**. The 6-piece WDL
 tables are about 68 GiB and a hosted runner has neither the disk nor the cache space for them, so
 the dataset is built on a local machine and published as a GitHub release asset.
 
@@ -16,7 +17,7 @@ scripts/build-dataset.sh ~/tablebases --publish
 
 It first runs `scripts/fetch-tables.sh`, which downloads any missing table and verifies all of
 them (run it on its own to prepare a machine). It then downloads the 24 newest broadcast files (about 430 MB), runs the pipeline (under a minute with
-the tables on an SSD; 35 MB of output, 11 MB gzipped), checks the example positions, writes
+the tables on an SSD; 18 MB of output, 5 MB gzipped), checks the example positions, writes
 `dist/dataset.tar.gz`, uploads it and records its tag and SHA-256 in `DATASET`. Commit `DATASET`:
 the next Pages run downloads that asset, verifies the checksum and publishes it.
 
@@ -35,8 +36,10 @@ node tests/presets_check.mjs data
 
 ## Is the dataset big enough?
 
-With the 24-month window: 34 600 classes for 76 500 games; 59 % of class entries sit in classes
-of 10 or more games and 36 % in classes of 30 or more; 219 of 421 piece sets have 30 or more
-games. The window length is `BROADCAST_MONTHS` (default 24) in `scripts/build-dataset.sh`.
+With the 24-month window and the 2000 cutoff: 18 700 classes for 27 700 games; 45 % of class
+entries sit in classes of 10 or more games and 25 % in classes of 30 or more; 150 of 374 piece
+sets have 30 or more games. Without a cutoff there are 76 500 games and the last figure is 219 of
+421. The window length is `BROADCAST_MONTHS` (default 24) and the cutoff `MIN_ELO` (default 2000)
+in `scripts/build-dataset.sh`.
 The big piece sets (rook and pawn endings, pawn endings) are well covered; rare piece sets are
 not, and the page then widens its lookup (see [Position classes](concepts/classes.md)).

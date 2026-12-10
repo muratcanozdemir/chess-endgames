@@ -14,7 +14,9 @@ GitHub Pages site (Rust core compiled to WASM).
 - Position: first position with <= 6 pieces (decision 2026-12-10, replacing <= 5). The 6-piece
   tables are 68 GiB and do not fit on CI runners, so the dataset is built locally with
   `scripts/build-dataset.sh`, published as a release asset and pinned in `DATASET`. Nothing
-  generated is committed. Measured: 76,510 games, 421 piece sets, 10.6 MB gzipped.
+  generated is committed. Measured without a rating cutoff: 76,510 games, 421 piece sets, 10.6 MB gzipped.
+- Rating (decision 2026-12-10): both players rated 2000 or higher; games without a rating are
+  left out. This keeps 27,720 of 76,510 endgames, 374 piece sets and 5 MB gzipped.
 - Smaller piece sets (decision 2026-12-09, after the example positions for king and pawn,
   bishop and knight and rook against pawn endings showed no games): a game is also filed at the
   first position with each smaller number of pieces (down to three) it reaches. Only a capture
@@ -58,6 +60,9 @@ holding 2.3 % of 62,141 games (chance alone: at most 1.4 % in 100 shuffles). So 
 carry a signal, but a very small one: piece set and tablebase result already say almost all of
 it. Overall, 6.8 % of results differ from the tablebase. Looked at afterwards, looser cutoffs
 (5 points, or only classes of 100 games or more) stay between 1 % and 11 %, below 20 %.
+
+The same test with the 2000 cutoff (dataset-2026-11-8cf850a7): also no-go, 3.2 % of 15,200 games
+in 212 classes (chance: at most 1.9 %).
 
 ## Constraints
 Site <= 1 GB (target <= 100 MB), one shard per piece set (~0.1-0.3 MB). No tablebases in
