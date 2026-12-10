@@ -180,4 +180,6 @@ h3{font-size:1rem;margin:1.1rem 0 .3rem;color:#333}
 .gamecols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:0 1.5rem;align-items:start;margin:1rem 0}
 .gamecols:empty{display:none}
 .gamecols>div{min-width:0}
+.gamebox{height:24rem;overflow-y:auto;overscroll-behavior:contain;border:1px solid #e0e0e0;border-radius:8px;background:#fff;padding:0 .5rem;margin-top:.4rem}
+.gamebox .gcards{grid-template-columns:minmax(0,1fr)}
 #rules .rules{font-size:1rem;max-width:42rem}
