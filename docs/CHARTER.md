@@ -1,8 +1,8 @@
 # Charter: endgame position classes
 
 ## Status
-The go/no-go test below came out no-go on 2026-12-10, and the decision holds: no further
-development. The site stays online and the weekly dataset rebuild stays.
+The go/no-go test below came out no-go on 2026-12-10, and the result holds. The site and the
+weekly dataset rebuild stay.
 
 ## Objective
 Classify strong players' endgames (both rated 2000 or higher; Lichess broadcasts are mostly

@@ -1,8 +1,7 @@
 # Introduction
 
 **Status (2026-12-10): no-go.** The position classes say very little beyond the piece set and
-the tablebase result. Development has stopped; the site stays online and its dataset is still
-rebuilt.
+the tablebase result.
 
 Strong players do not search endgames from scratch; they steer into a small set of known
 structures (Lucena, Philidor, key squares, opposition) and know the technique. This project

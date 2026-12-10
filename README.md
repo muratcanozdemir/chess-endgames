@@ -4,8 +4,7 @@ Classify strong players' endgames into position classes and compare real results
 Syzygy tablebase results. Rust core → WASM → static GitHub Pages site.
 
 **Status (2026-12-10): no-go.** The position classes say very little beyond the piece set and the
-tablebase result (see `docs/CHARTER.md`). Development has stopped; the site stays online and its
-dataset is still rebuilt.
+tablebase result (see `docs/CHARTER.md`).
 
 * **Site:** https://muratcanozdemir.github.io/chess-endgames/
 * **Book:** https://muratcanozdemir.github.io/chess-endgames/book/
