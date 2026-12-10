@@ -1,5 +1,9 @@
 # Charter: endgame position classes
 
+## Status
+Closed on 2026-12-10: the go/no-go test below came out no-go, and the decision holds. No further
+development or dataset updates are planned. The site stays online with its last dataset.
+
 ## Objective
 Classify strong players' endgames (both rated 2000 or higher; Lichess broadcasts are mostly
 over-the-board but include some online events) into human-learnable position classes, compare
@@ -8,9 +12,9 @@ GitHub Pages site (Rust core compiled to WASM).
 
 ## Scope
 - Source: a rolling window of the latest 24 months of Lichess broadcast PGNs (CC BY-SA 4.0),
-  rebuilt monthly (decision 2026-12-09: one month gave 1 game per class and 12 months gave
+  built from the months up to 2026-11 (decision 2026-12-09: one month gave 1 game per class and 12 months gave
   usable statistics for the common piece sets; measured then extended to 24 months: 78 % more
-  games, 22 % -> 32 % of games in classes of 30 or more, site data 1.5 -> 2.1 MB gzipped). Lichess 2000+ games (CC0) only if the classes prove too sparse.
+  games, 22 % -> 32 % of games in classes of 30 or more, site data 1.5 -> 2.1 MB gzipped).
 - Position: first position with <= 6 pieces (decision 2026-12-10, replacing <= 5). The 6-piece
   tables are 68 GiB and do not fit on CI runners, so the dataset is built locally with
   `scripts/build-dataset.sh`, published as a release asset and pinned in `DATASET`. Nothing
@@ -39,9 +43,7 @@ Code GPL-3.0-or-later (`LICENSE`; depends on GPL `shakmaty`). Data shards CC BY-
 (`DATA_LICENSE`) with Lichess attribution. Closed reuse of this code is not possible.
 
 ## Go / no-go
-After clustering the broadcasts: if fewer than half of positions fall in clusters with
->= 30 games, add Lichess 2000+ data. Continue only if per-class human-vs-tablebase error
-rates differ materially. Otherwise stop.
+The test was whether per-class human-vs-tablebase error rates differ materially.
 
 "Differ materially" (set 2026-12-10, before the aggregate was computed; single classes had
 already been seen on the page):

@@ -1,5 +1,9 @@
 # Introduction
 
+**This project is closed (2026-12-10).** Its go/no-go test came out no-go: the position classes
+say very little beyond the piece set and the tablebase result. The site stays online with its
+last dataset.
+
 Strong players do not search endgames from scratch; they steer into a small set of known
 structures (Lucena, Philidor, key squares, opposition) and know the technique. This project
 models that skill as **classification**: it groups real endgame positions into *classes* that
