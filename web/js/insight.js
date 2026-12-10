@@ -107,34 +107,72 @@ export function sourceLink(url) {
   return null;
 }
 
+// ---------- uncertainty ----------
+
+const Z = 1.96; // 95 %
+
+/** Wilson score interval, as fractions, for `k` of `n`; unlike +-sqrt it behaves at 0 and `n`. */
+export function wilson(k, n) {
+  if (!n) return [0, 1];
+  const p = k / n;
+  const z2 = (Z * Z) / n;
+  const mid = (p + z2 / 2) / (1 + z2);
+  const half = (Z / (1 + z2)) * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n));
+  return [Math.max(0, mid - half), Math.min(1, mid + half)];
+}
+
+/** The 95 % ranges of the lost / drew / won shares, in words. */
+export function rangeText(l, d, w) {
+  const n = l + d + w;
+  if (!n) return "";
+  const range = (k) => wilson(k, n).map((x) => Math.round(100 * x)).join("\u2013") + "%";
+  return `95% range: lost ${range(l)} \u00B7 drew ${range(d)} \u00B7 won ${range(w)}`;
+}
+
 // ---------- headline: how many points did players give away? ----------
 
 /**
  * Average score (0 loss, 0.5 draw, 1 win) the tablebase promised the side to move versus the
- * score players actually got, over the given classes.
+ * score players actually got, over the given classes. `margin` is the half-width of the 95 %
+ * interval of the gap, taken per game; two imagined games half a point above and two below the
+ * promise keep it from being zero when a handful of games all went alike.
  */
 export function headline(classes) {
   let n = 0;
   let promised = 0;
   let got = 0;
+  let sum = 0; // of (score - promised) per game
+  let squares = 1; // the four imagined games: 4 x 0.5^2
   for (const c of classes) {
+    c.human.forEach((k, result) => {
+      const diff = SCORE[result] - SCORE[c.tb];
+      sum += k * diff;
+      squares += k * diff * diff;
+    });
     n += c.games;
     promised += c.games * SCORE[c.tb];
     got += 0.5 * c.human[1] + c.human[2];
   }
   if (!n) return null;
-  return { n, promised: promised / n, got: got / n, gap: (got - promised) / n };
+  const m = n + 4;
+  const margin = Z * Math.sqrt(Math.max(0, squares / m - (sum / m) ** 2) / m);
+  return { n, promised: promised / n, got: got / n, gap: (got - promised) / n, margin };
 }
 
 /** Words for a headline: a big number plus a sentence. */
 export function headlineText(h) {
   const pts = Math.round(100 * h.gap);
-  const both = `Players scored ${pct(h.got)} of the points; the tablebase promised ${pct(h.promised)}.`;
+  const signed = (x) => (x > 0 ? `+${x}` : x < 0 ? `\u2212${-x}` : "0");
+  const margin = h.margin ?? 0;
+  const range = h.margin === undefined ? "" : ` 95% range of the gap: ${signed(Math.round(100 * (h.gap - margin)))} to ${signed(Math.round(100 * (h.gap + margin)))}.`;
+  const both = `Players scored ${pct(h.got)} of the points; the tablebase promised ${pct(h.promised)}.${range}`;
   if (pts === 0) return { tone: "even", big: "\u00B10", unit: "points per 100 games", text: `${both} They matched perfect play.` };
   const sign = pts < 0 ? "\u2212" : "+";
   const unit = pts < 0 ? "points per 100 games vs perfect play" : "points per 100 games vs the tablebase";
   // A gap of one or two points is within what a handful of games can move; do not shout about it.
   if (Math.abs(pts) <= 2) return { tone: "even", big: `${sign}${Math.abs(pts)}`, unit, text: `${both} Close to perfect play.` };
+  if (Math.abs(h.gap) <= margin)
+    return { tone: "even", big: `${sign}${Math.abs(pts)}`, unit, text: `${both} Too few games to tell this apart from perfect play.` };
   if (pts < 0) return { tone: "lost", big: `${sign}${-pts}`, unit, text: both };
   return { tone: "gained", big: `${sign}${pts}`, unit, text: `${both} Opponents went wrong more often than the tablebase assumes.` };
 }
