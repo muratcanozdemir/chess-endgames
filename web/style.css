@@ -48,6 +48,8 @@ h3{margin:1.2rem 0 .3rem}
 .chip{display:inline-block;background:#eef3f7;border-radius:10px;padding:.05rem .55rem;margin:0 .3rem .25rem 0;font-size:.8rem}
 .exs{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}
 .exs button{font-size:.85rem;text-align:left;padding:.15rem .5rem}
+.exs .ex{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;font-size:.85rem}
+.card.game{cursor:default}.card .btns{margin-top:auto;display:flex;flex-wrap:wrap;gap:.4rem}
 
 /* games as cards */
 .gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.7rem;margin:.5rem 0}

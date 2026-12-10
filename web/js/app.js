@@ -182,7 +182,7 @@ function renderNamed() {
       `${bar(stat.human[0], stat.human[1], stat.human[2])}` +
       `<small class="hint">How the side with the pawn did.</small>` +
       `<details><summary>About this position</summary><p class="hint">${esc(info.idea)}</p></details>` +
-      `<details><summary>Example games (${shown.length})</summary><div class="exs">${shown.map((ex, i) => `<button type="button" data-pat="${name}" data-ex="${i}">\u25B6 ${esc(gameTitle(ex))}</button>`).join("")}</div></details>` +
+      `<details><summary>Example games (${shown.length})</summary><div class="exs">${shown.map((ex, i) => `<div class="ex"><span>${esc(gameTitle(ex))}</span>${gameButtons(`data-pat="${name}" data-ex="${i}"`)}</div>`).join("")}</div></details>` +
       `</div></div>`;
   }
   $("named").innerHTML = h
@@ -236,6 +236,10 @@ async function loadLibrary() {
   return lib.games;
 }
 
+/** Show a real game's position, or start playing from it; `attrs` says which game of which list. */
+const gameButtons = (attrs) =>
+  `<button type="button" ${attrs}>Show on board</button><button type="button" ${attrs} data-play>\u25B6 Play</button>`;
+
 function renderLibrary() {
   const games = (state.libraryList = state.library.filter((g) => !g.later));
   $("tab-history").hidden = !games.length;
@@ -247,10 +251,10 @@ function renderLibrary() {
   let h = "";
   shown.forEach((g, i) => {
     h +=
-      `<button type="button" class="card" data-lib="${i}">${miniBoardHtml(g.fen)}` +
+      `<div class="card game">${miniBoardHtml(g.fen)}` +
       `<b>${esc(g.white)} \u2013 ${esc(g.black)}</b>` +
       `<small>${esc(gameYear(g.date))} \u00b7 ${esc(describe(g.signature))}</small>` +
-      `<small>${esc(g.note || g.event)}</small></button>`;
+      `<small>${esc(g.note || g.event)}</small><div class="btns">${gameButtons(`data-lib="${i}"`)}</div></div>`;
   });
   if (games.length > shown.length) h += `<button type="button" class="card more" id="alllib">Show all ${games.length} games</button>`;
   $("library").innerHTML = h;
@@ -312,7 +316,7 @@ function historyList(signature, coarse) {
     h +=
       `<div class="gcard">${miniBoardHtml(g.fen)}<div class="gbody"><b>${esc(gameTitle(g))}</b>` +
       `<small>${esc(g.note || "")}${g.note ? " \u00b7 " : ""}move ${entryMove(g)}</small>` +
-      `<div class="btns"><button type="button" data-hist="${i}">Show on board</button>` +
+      `<div class="btns">${gameButtons(`data-hist="${i}"`)}` +
       (src ? ` <a href="${esc(src.href)}" target="_blank" rel="noopener">Source \u2197</a>` : "") +
       `</div></div></div>`;
   });
@@ -328,7 +332,7 @@ function gamesList(found) {
     h +=
       `<div class="gcard">${miniBoardHtml(g.ex.fen)}<div class="gbody"><b>${esc(gameTitle(g.ex))}</b>` +
       `<small>move ${entryMove(g.ex)}</small>` +
-      `<div class="btns"><button type="button" data-game="${i}">Show on board</button>` +
+      `<div class="btns">${gameButtons(`data-game="${i}"`)}` +
       (src ? ` <a href="${esc(src.href)}" target="_blank" rel="noopener">${src.href.startsWith("https://lichess.org/") ? "Lichess" : "Source"} \u2197</a>` : "") +
       `</div></div></div>`;
   });
@@ -457,7 +461,7 @@ async function openSet(sig) {
         `<div class="crow">${miniBoardHtml(c.example_fen)}<div class="cbody"><div>${tags}</div>` +
         `<div><b>Tablebase says: ${VERDICT[c.tb]}</b> <small>${c.games} games${c.flagged ? ` · mistake marked in ${c.flagged}` : ""}</small></div>` +
         bar(c.human[0], c.human[1], c.human[2]) +
-        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<button type="button" data-cls="${ci}" data-ex="${ei}">▶ ${esc(gameTitle(ex))}</button>`).join("")}</div>` +
+        `<div class="exs">${(c.examples ?? []).map((ex, ei) => `<div class="ex"><span>${esc(gameTitle(ex))}</span>${gameButtons(`data-cls="${ci}" data-ex="${ei}"`)}</div>`).join("")}</div>` +
         `</div></div>`;
     });
     $("classes").innerHTML = h;
@@ -467,10 +471,11 @@ async function openSet(sig) {
   }
 }
 
-function showGame(game) {
+function showGame(game, play = false) {
   setTab("game");
   state.game = game;
   loadFen(game.ex.fen, true);
+  if (play && state.mode !== "play") setMode("play"); // already playing: loadFen restarted from here
   $("board").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -489,27 +494,27 @@ $("library").addEventListener("click", (e) => {
   }
   const b = e.target.closest("button[data-lib]");
   const g = b && state.libraryList[Number(b.dataset.lib)];
-  if (g) showGame({ ex: g, tb: g.tb, library: true });
+  if (g) showGame({ ex: g, tb: g.tb, library: true }, "play" in b.dataset);
 });
 $("named").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-pat]");
   if (!b) return;
   const stat = patternStat(manifest.patterns, b.dataset.pat);
   const ex = stat?.examples[Number(b.dataset.ex)];
-  if (ex) showGame({ ex, tb: ex.tb, pattern: b.dataset.pat });
+  if (ex) showGame({ ex, tb: ex.tb, pattern: b.dataset.pat }, "play" in b.dataset);
 });
 $("classes").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-cls]");
   if (!b || !state.browse) return;
   const c = state.browse.classes[Number(b.dataset.cls)];
-  showGame({ ex: c.examples[Number(b.dataset.ex)], tb: c.tb });
+  showGame({ ex: c.examples[Number(b.dataset.ex)], tb: c.tb }, "play" in b.dataset);
 });
 $("result").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-game]");
-  if (b) showGame(state.gameList[Number(b.dataset.game)]);
+  if (b) showGame(state.gameList[Number(b.dataset.game)], "play" in b.dataset);
   const hb = e.target.closest("button[data-hist]");
   const hg = hb && state.histList[Number(hb.dataset.hist)];
-  if (hg) showGame({ ex: hg, tb: hg.tb, library: true });
+  if (hg) showGame({ ex: hg, tb: hg.tb, library: true }, "play" in hb.dataset);
 });
 
 // ---------- interaction ----------
