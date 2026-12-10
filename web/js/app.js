@@ -9,7 +9,7 @@ import { Opponent, LEVELS, usableMove } from "./opponent.js";
 import { TABS, nextTab, tabFromHash } from "./tabs.js";
 import {
   VERDICT, pct, describeClass, compareGame, exampleGames, entryMove, gameTitle,
-  headline, headlineText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml, sourceLink, gameYear, historyMatches,
+  headline, headlineText, rangeText, overlayModel, explainLines, PATTERN_INFO, patternStat, movesHtml, sourceLink, gameYear, historyMatches,
 } from "./insight.js";
 
 const DATA_FORMAT = 2;
@@ -141,7 +141,8 @@ function bar(l, d, w, marker = null) {
     `<div class="barwrap"><div class="bar" role="img" aria-label="lost ${p(l)}%, drew ${p(d)}%, won ${p(w)}%">` +
     `<span class="l" style="width:${(100 * l) / n}%">${l ? p(l) + "%" : ""}</span>` +
     `<span class="d" style="width:${(100 * d) / n}%">${d ? p(d) + "%" : ""}</span>` +
-    `<span class="w" style="width:${(100 * w) / n}%">${w ? p(w) + "%" : ""}</span></div>${mk}</div>`
+    `<span class="w" style="width:${(100 * w) / n}%">${w ? p(w) + "%" : ""}</span></div>${mk}</div>` +
+    `<small class="range">${rangeText(l, d, w)}</small>`
   );
 }
 

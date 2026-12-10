@@ -5,7 +5,7 @@ import { loadEngine } from "../web/js/engine.js";
 import { boardFromFen, fenFromBoard, describe, place, move, canPlace, problem, pieceSrc, PRESETS } from "../web/js/board.js";
 import { miniBoardHtml } from "../web/js/mini.js";
 import {
-  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, gameYear, sourceLink, historyMatches, pct, headline, headlineText, overlayModel, explainLines,
+  PATTERN_INFO, patternStat, movesHtml, describeClass, compareGame, exampleGames, entryMove, gameTitle, gameYear, sourceLink, historyMatches, pct, headline, headlineText, wilson, rangeText, overlayModel, explainLines,
 } from "../web/js/insight.js";
 import { newGame, current, movesFrom, play, undo, occurrences, outcome, notation, sideToMove, uciOf, squareUci, positionCommand, moveFromUci } from "../web/js/play.js";
 import { LEVELS, usableMove } from "../web/js/opponent.js";
@@ -128,7 +128,16 @@ assert.equal(hl.n, 50);
 assert.equal(pct(hl.promised), "90%");
 assert.equal(pct(hl.got), "84%");
 assert.equal(headlineText(hl).big, "\u22126");
-assert.equal(headlineText(hl).tone, "lost");
+// six points in fifty games is within the noise; the same shares in five hundred are not
+assert.equal(headlineText(hl).tone, "even");
+assert.equal(headlineText(headline(hc.map((c) => ({ tb: c.tb, games: 10 * c.games, human: c.human.map((k) => 10 * k) })))).tone, "lost");
+// the interval narrows with more games and stays inside 0..1
+const [lo, hi] = wilson(15, 30);
+assert.ok(Math.abs(lo - 0.332) < 0.001 && Math.abs(hi - 0.668) < 0.001);
+assert.equal(wilson(0, 10)[0], 0);
+assert.equal(wilson(10, 10)[1], 1);
+assert.equal(rangeText(0, 0, 0), "");
+assert.ok(headline([{ tb: 1, games: 3, human: [0, 3, 0] }]).margin > 0.2); // three alike prove little
 // one or two points is noise, not a story
 assert.equal(headlineText({ n: 57, promised: 0.85, got: 0.84, gap: -0.0107 }).tone, "even");
 assert.equal(headlineText({ n: 57, promised: 0.85, got: 0.84, gap: -0.0107 }).big, "\u22121");
