@@ -2,7 +2,9 @@
 # Build the 6-piece dataset on this machine and package it for the Pages workflow. The 6-piece
 # WDL tables (68 GiB) do not fit on a hosted runner, so CI downloads the result instead.
 #
-#   scripts/build-dataset.sh <tablebase dir with 3-4-5-wdl/ and 6-wdl/> [--publish]
+#   scripts/build-dataset.sh <tablebase dir> [--publish]
+#
+# The tables are verified first (and fetched if missing) with scripts/fetch-tables.sh.
 #
 # Writes dist/dataset.tar.gz and DATASET (release tag and SHA-256, to be committed). With
 # --publish it also uploads the archive as a GitHub release asset.
@@ -14,6 +16,8 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/pgn" "$work/data"
+# A missing or damaged table would silently drop positions, so check them all before building.
+scripts/fetch-tables.sh "$tb"
 curl -sSfL https://database.lichess.org/broadcast/list.txt | sort -r | head -"$months" > "$work/months.txt"
 test "$(wc -l < "$work/months.txt")" -eq "$months"
 (cd "$work/pgn" && xargs -n1 -P4 curl -sSfLO < ../months.txt)
@@ -23,7 +27,12 @@ last=$(head -1 "$work/months.txt" | sed 's#.*broadcast_##; s#\.pgn\.zst##')
 cat "$work"/pgn/*.pgn.zst | zstdcat | cargo run --release -p endgames-pipeline -- \
   --tb "$tb/3-4-5-wdl" --tb "$tb/6-wdl" --max-pieces 6 --out "$work/data" \
   --library historic/worldchamp.pgn \
-  --source "Lichess broadcasts $first to $last (CC BY-SA 4.0)"
+  --source "Lichess broadcasts $first to $last (CC BY-SA 4.0)" 2> >(tee "$work/build.log" >&2)
+wait $! # for tee to finish writing the log
+if ! grep -qE '^ +no_tablebase: 0,$' "$work/build.log"; then
+  echo "some positions had no tablebase result: not publishing this dataset" >&2
+  exit 1
+fi
 
 cargo build -p endgames-wasm --profile wasm --target wasm32-unknown-unknown
 node tests/presets_check.mjs "$work/data"
