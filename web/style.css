@@ -1,5 +1,6 @@
 :root{--light:#f0d9b5;--dark:#b58863;--l:#c0392b;--d:#95a5a6;--w:#27ae60}
-body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#fafafa;color:#222}
+body{font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;margin:0;background:oklch(98.6% .005 250);color:oklch(21% .028 262)}
+h1,h2,h3{font-family:"Familjen Grotesk",system-ui,sans-serif;font-weight:600}
 main{max-width:56rem;margin:1.5rem auto;padding:0 1rem}
 .controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.8rem 0}
 select,button,input{font:inherit;padding:.3rem .6rem}
