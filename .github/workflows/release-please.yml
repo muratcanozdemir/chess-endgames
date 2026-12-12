@@ -36,6 +36,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -60,12 +61,21 @@ jobs:
               cargo publish -p "$crate"
             fi
           done
-      - name: Attach pipeline binary to the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Package pipeline binary
         run: |
           cargo build -p endgames-pipeline --release
           ver=$(cargo metadata --no-deps --format-version 1 | python3 -c "import sys,json;print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name']=='endgames-pipeline'))")
           tar -czf "endgames-pipeline-v${ver}-x86_64-linux.tar.gz" -C target/release endgames-pipeline
           sha256sum endgames-pipeline-*.tar.gz > SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+
+      - name: Attach pipeline binary to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(cargo metadata --no-deps --format-version 1 | python3 -c "import sys,json;print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name']=='endgames-pipeline'))")
           gh release upload "endgames-pipeline-v${ver}" endgames-pipeline-*.tar.gz SHA256SUMS --clobber
